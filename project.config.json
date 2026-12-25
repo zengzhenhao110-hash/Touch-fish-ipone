@@ -9,6 +9,18 @@
       {
         "type": "file",
         "value": "Thumbs.db"
+      },
+      {
+        "type": "file",
+        "value": "index.html"
+      },
+      {
+        "type": "file",
+        "value": "README.md"
+      },
+      {
+        "type": "suffix",
+        "value": ".md"
       }
     ]
   },

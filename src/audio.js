@@ -2,7 +2,6 @@
 
 const SFX_PATHS = {
   bgm: 'assets/sfx/bgm_office_comedy.wav',
-  footstep: 'assets/sfx/footstep.wav',
   warn: 'assets/sfx/sfx_warn_heartbeat.wav',
   caught: 'assets/sfx/caught.wav',
   coin: 'assets/sfx/sfx_coin_soft.wav',
@@ -10,19 +9,31 @@ const SFX_PATHS = {
   win: 'assets/sfx/win.wav',
   bubble: 'assets/sfx/sfx_bubble_pop.wav',
   ult: 'assets/sfx/sfx_ult_bluescreen.wav',
+  clutchShowtime: 'assets/sfx/sfx_clutch_showtime.wav',
+  keyMash: 'assets/sfx/sfx_key_mash.wav',
+  sneakSteps: 'assets/sfx/sfx_sneak_steps.wav',
+  doorWhoosh: 'assets/sfx/sfx_door_whoosh.wav',
+  lunchBell: 'assets/sfx/sfx_lunch_bell.wav',
+  codexUnlock: 'assets/sfx/sfx_codex_unlock.wav',
+  checkinReward: 'assets/sfx/sfx_checkin_reward.wav',
 
-  // 16 条多角色中文配音
+  // 21 条多角色中文配音
   voice_boss_laowu_warn: 'assets/sfx/voice_boss_laowu_warn.mp3',
   voice_boss_laowu_caught: 'assets/sfx/voice_boss_laowu_caught.mp3',
   voice_boss_lin_warn: 'assets/sfx/voice_boss_lin_warn.mp3',
   voice_boss_lin_caught: 'assets/sfx/voice_boss_lin_caught.mp3',
+  voice_boss_hr_warn: 'assets/sfx/voice_boss_hr_warn.mp3',
   voice_boss_hr_caught: 'assets/sfx/voice_boss_hr_caught.mp3',
   voice_boss_laozhou_warn: 'assets/sfx/voice_boss_laozhou_warn.mp3',
+  voice_boss_laozhou_caught: 'assets/sfx/voice_boss_laozhou_caught.mp3',
 
   voice_player_slack: 'assets/sfx/voice_player_slack.mp3',
   voice_player_clutch: 'assets/sfx/voice_player_clutch.mp3',
   voice_player_caught: 'assets/sfx/voice_player_caught.mp3',
   voice_player_offwork: 'assets/sfx/voice_player_offwork.mp3',
+  voice_player_lunch: 'assets/sfx/voice_player_lunch.mp3',
+  voice_l1_colleague_tease: 'assets/sfx/voice_l1_colleague_tease.mp3',
+  voice_l1_first_clear: 'assets/sfx/voice_l1_first_clear.mp3',
 
   voice_npc_colleague: 'assets/sfx/voice_npc_colleague.mp3',
   voice_npc_colleague_cover: 'assets/sfx/voice_npc_colleague_cover.mp3',
@@ -143,8 +154,39 @@ function createAudioManager(wxApi) {
   function unlock() {
     if (!unlocked) {
       unlocked = true;
-      getPool('coin');
-      getPool('work');
+      const bgm = ensureBgmTrack();
+      const primeList = (bgm ? [bgm] : []).concat(
+        getPool('coin'),
+        getPool('work'),
+        getPool('warn')
+      );
+      if (!muted) {
+        primeList.forEach(function (tr) {
+          if (!tr || !tr.ctx || tr.kind !== 'html') return;
+          try {
+            const c = tr.ctx;
+            const prevVol = typeof c.volume === 'number' ? c.volume : 1;
+            c.volume = 0;
+            const p = c.play();
+            const finishPrime = function () {
+              try {
+                if (tr === bgmTrack && bgmWantPlaying) {
+                  c.volume = 0.25;
+                  return;
+                }
+                c.pause();
+                c.currentTime = 0;
+                c.volume = prevVol;
+              } catch (e) {}
+            };
+            if (p && typeof p.then === 'function') {
+              p.then(finishPrime).catch(finishPrime);
+            } else {
+              finishPrime();
+            }
+          } catch (e) {}
+        });
+      }
     }
     if (bgmWantPlaying && !bgmPlaying && !muted) {
       startBgm();
@@ -189,7 +231,12 @@ function createAudioManager(wxApi) {
   function playVoice(name, opts) {
     if (muted) return false;
     const pool = getPool(name);
-    if (!pool || pool.length === 0) return false;
+    if (!pool || pool.length === 0) {
+      const keyStr = String(name || '');
+      if (keyStr.indexOf('_warn') !== -1) return play('warn', opts);
+      if (keyStr.indexOf('_caught') !== -1) return play('caught', opts);
+      return false;
+    }
     stopVoice();
     const track = pool[0];
     const o = opts || {};

@@ -17,6 +17,23 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
+function easeOutBack(t) {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  const x = Math.max(0, Math.min(1, t));
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+}
+
+function easeInCubic(t) {
+  const x = Math.max(0, Math.min(1, t));
+  return x * x * x;
+}
+
+function easeOutCubic(t) {
+  const x = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - x, 3);
+}
+
 function fillRoundRect(ctx, x, y, w, h, r, fill, stroke, lineWidth) {
   roundRectPath(ctx, x, y, w, h, r);
   if (fill) {
@@ -152,11 +169,40 @@ function drawSpeechBubble(ctx, text, cx, topY, bg, border, textCol, maxW, screen
   ctx.save();
   ctx.font = 'bold 11px sans-serif';
   const limit = maxW || 168;
-  const tw = Math.min(limit, ctx.measureText(text).width + 20);
+  const maxLineW = Math.max(40, limit - 16);
+  const raw = String(text);
+  const lines = [];
+  if (ctx.measureText(raw).width <= maxLineW) {
+    lines.push(raw);
+  } else {
+    let line1 = '';
+    let idx = 0;
+    while (idx < raw.length) {
+      const ch = raw[idx];
+      if (ctx.measureText(line1 + ch).width > maxLineW && line1.length > 0) break;
+      line1 += ch;
+      idx++;
+    }
+    let line2 = raw.slice(idx);
+    if (line2 && ctx.measureText(line2).width > maxLineW) {
+      while (line2.length > 1 && ctx.measureText(line2 + '…').width > maxLineW) {
+        line2 = line2.slice(0, -1);
+      }
+      line2 += '…';
+    }
+    lines.push(line1);
+    if (line2) lines.push(line2);
+  }
+
+  let widest = 0;
+  lines.forEach(function (ln) {
+    widest = Math.max(widest, ctx.measureText(ln).width);
+  });
+  const tw = Math.min(limit, Math.max(56, widest + 20));
   const sw = screenW || 390;
   const bx = Math.max(8, Math.min(sw - tw - 8, cx - tw * 0.5));
   const tailX = Math.max(bx + 12, Math.min(bx + tw - 12, cx));
-  const bh = 25;
+  const bh = lines.length > 1 ? 40 : 25;
   const by = topY - bh;
   const fillCol = bg || '#FFFDF5';
   const strokeCol = border || '#2B1B12';
@@ -178,7 +224,12 @@ function drawSpeechBubble(ctx, text, cx, topY, bg, border, textCol, maxW, screen
 
   ctx.fillStyle = textCol || '#1E293B';
   ctx.textAlign = 'center';
-  drawTextEllipsis(ctx, text, bx + tw * 0.5, by + 16.5, tw - 14);
+  if (lines.length === 1) {
+    ctx.fillText(lines[0], bx + tw * 0.5, by + 16.5);
+  } else {
+    ctx.fillText(lines[0], bx + tw * 0.5, by + 15.5);
+    ctx.fillText(lines[1], bx + tw * 0.5, by + 31.5);
+  }
   ctx.restore();
 }
 
@@ -226,9 +277,11 @@ function createRenderer(canvas, layout, wxApi) {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    const bgKey = state.zone === 0
-      ? (state.endlessMode ? (state.endlessBgKey || 'bg_print_room') : (lv.mainBg || 'bg_desk'))
-      : (ZONE_BG_KEYS[state.zone] || 'bg_desk');
+    const bgKey = (!isLobbyBg && state.walkMove)
+      ? (state.walkMove.stage === 'exit' ? state.walkMove.fromBgKey : state.walkMove.toBgKey)
+      : (state.zone === 0
+        ? (state.endlessMode ? (state.endlessBgKey || 'bg_print_room') : (lv.mainBg || 'bg_desk'))
+        : (ZONE_BG_KEYS[state.zone] || 'bg_desk'));
     const sceneCfg = SCENE_LAYOUT[bgKey] || SCENE_LAYOUT.bg_desk;
 
     const bgDrawn = (function () {
@@ -237,7 +290,33 @@ function createRenderer(canvas, layout, wxApi) {
       ctx.rect(0, 0, W, playH);
       ctx.clip();
       let ok = false;
-      if (!isLobbyBg && state.zoneTransition && state.zoneTransition.remain > 0) {
+      if (!isLobbyBg && state.walkMove) {
+        const wm = state.walkMove;
+        if (wm.stage === 'exit') {
+          const p = Math.min(1, wm.elapsed / Math.max(0.01, wm.exitDur));
+          ok = drawCoverImage(ctx, assets[wm.fromBgKey], -wm.dir * 4 * p, 0, W, playH);
+        } else if (wm.stage === 'door') {
+          const p = Math.min(1, wm.elapsed / Math.max(0.01, wm.doorDur));
+          const ease = 1 - Math.pow(1 - p, 3);
+          const fromOk = drawCoverImage(ctx, assets[wm.fromBgKey], -wm.dir * W * ease, 0, W, playH);
+          const toOk = drawCoverImage(ctx, assets[wm.toBgKey], wm.dir * W * (1 - ease), 0, W, playH);
+          ok = fromOk || toOk;
+
+          // 走廊过门发光门框线与中部过场提示
+          const doorX = wm.dir > 0 ? W * (1 - ease) : W * ease;
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.85)';
+          ctx.fillRect(doorX - 3, 0, 6, playH);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+          ctx.fillRect(0, 0, W, playH);
+          fillRoundRect(ctx, W * 0.5 - 104, playH * 0.40, 208, 34, 17, 'rgba(15, 23, 42, 0.90)', '#fde047', 1.6);
+          ctx.fillStyle = '#fef9c3';
+          ctx.font = 'bold 13px sans-serif';
+          ctx.textAlign = 'center';
+          drawTextEllipsis(ctx, '🚪 推门前往' + wm.toZoneName + '…', W * 0.5, playH * 0.40 + 22, 188);
+        } else {
+          ok = drawCoverImage(ctx, assets[wm.toBgKey], 0, 0, W, playH);
+        }
+      } else if (!isLobbyBg && state.zoneTransition && state.zoneTransition.remain > 0) {
         const zt = state.zoneTransition;
         const p = Math.max(0, Math.min(1, zt.remain / Math.max(0.01, zt.total)));
         const ease = 1 - Math.pow(p, 3);
@@ -369,6 +448,7 @@ function createRenderer(canvas, layout, wxApi) {
 
   // ==================== 合法走廊巡逻老板 + 3 段紧迫转身演出 ====================
   function drawBoss(state, lv, W, playH, sceneCfg, stageTop) {
+    if (state.walkMove && state.walkMove.stage === 'door') return;
     if (state.bossZone !== state.zone) return;
     const activeMech = state.endlessMode ? state.endlessMechanic : lv.mechanic;
     if (activeMech === 'wfh_cam' && state.zone === 0) return;
@@ -501,6 +581,7 @@ function createRenderer(canvas, layout, wxApi) {
 
   // ==================== 区域专属 NPC + 「💬 聊两句」 + 局部电脑贴片 + 逃跑工牌 ====================
   function drawZoneProps(state, lv, W, playH, sceneCfg) {
+    if (state.walkMove && state.walkMove.stage === 'door') return;
     const t = state.totalTime;
 
     // 仅在真正有电脑桌的场景绘制紧凑侧边屏幕贴片（会议室/露台/休息区等绝不绘制假电脑）
@@ -621,22 +702,79 @@ function createRenderer(canvas, layout, wxApi) {
       addHit('catchBadge', bx - 42, by - 74, 84, 78);
     }
 
-    // 全 4 区高频互动彩蛋（高亮实色药丸按钮，绝不进入顶部 HUD 禁区）
+    // 全 4 区高频互动彩蛋（高亮实色药丸按钮，入场带 easeOutBack 弹性缩放）
     if (state.sceneEggs && state.sceneEggs.length > 0) {
       state.sceneEggs.forEach(function (eg) {
         const ex = eg.x * W;
         const ey = eg.y * playH + Math.sin(t * 6) * 4;
-        const ew = 156;
+        const ew = 160;
         const eh = 36;
         const bx = Math.max(12, Math.min(W - ew - 12, ex - ew * 0.5));
         const by = Math.max(176, Math.min(playH - 96, ey - eh * 0.5));
+        const age = Math.max(0, (eg.total || 5.5) - (eg.remain || 0));
+        const popSc = age < 0.35 ? easeOutBack(age / 0.35) : 1.0;
+
+        ctx.save();
+        ctx.translate(bx + ew * 0.5, by + eh * 0.5);
+        ctx.scale(popSc, popSc);
+        ctx.translate(-(bx + ew * 0.5), -(by + eh * 0.5));
         fillRoundRect(ctx, bx, by, ew, eh, 18, eg.bad ? '#b91c1c' : (eg.color || '#d97706'), '#ffffff', 2.0);
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 11.5px sans-serif';
-        drawTextEllipsis(ctx, eg.ico + ' ' + eg.label, bx + ew * 0.5, by + 22, ew - 14);
+        if (eg.kind === 'mystery_box' && assets.prop_express_parcel && assets.prop_express_parcel.ready) {
+          ctx.drawImage(assets.prop_express_parcel.img, bx + 10, by + 6, 24, 24);
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 11.5px sans-serif';
+          drawTextEllipsis(ctx, eg.label, bx + ew * 0.5 + 10, by + 22, ew - 40);
+        } else {
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 11.5px sans-serif';
+          drawTextEllipsis(ctx, eg.ico + ' ' + eg.label, bx + ew * 0.5, by + 22, ew - 14);
+        }
+        ctx.restore();
         addHit('tapSceneEgg', bx, by, ew, eh, eg.id);
       });
+    }
+
+    // V8 第 1 关 Beat 2：同事右侧弹性探头剧透（不暂停、不挡主角）
+    if (state.l1Cameo && assets.npc_colleague && assets.npc_colleague.ready) {
+      const cm = state.l1Cameo;
+      const el = cm.elapsed || 0;
+      const dur = cm.dur || 3.2;
+      let cx = W - 54;
+      if (el < 0.45) {
+        const p = easeOutBack(el / 0.45);
+        cx = (W + 64) + ((W - 54) - (W + 64)) * p;
+      } else if (el > dur - 0.45) {
+        const p = easeInCubic((el - (dur - 0.45)) / 0.45);
+        cx = (W - 54) + ((W + 64) - (W - 54)) * p;
+      }
+      const cy = playH * 0.84;
+      const waveRot = (el >= 0.45 && el <= dur - 0.45) ? Math.sin(t * 8) * 0.07 : 0;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(waveRot);
+      drawSpriteBottom(ctx, assets.npc_colleague, 0, 0, 96, !!sceneCfg.bottomFade);
+      ctx.restore();
+      drawSpeechBubble(ctx, cm.text, Math.min(W - 88, cx - 18), cy - 98, '#FCE7F3', '#DB2777', '#831843', 168, W);
+    }
+
+    // 老板盯人期「连点狂敲装忙」微玩法（上移至 playH * 0.54 空白安全区，不挡主角与聊两句）
+    if (state.bossZone === state.zone && state.bossState === 'STARE' && !state.isSlacking && !state.clapActive && (!state.walkMove || state.walkMove.stage === 'enter')) {
+      const mw = 236;
+      const mh = 50;
+      const mx = (W - mw) * 0.5;
+      const my = Math.round(playH * 0.54);
+      fillRoundRect(ctx, mx, my, mw, mh, 25, '#0284c7', '#fef08a', 2.2);
+      if (assets.prop_golden_keyboard && assets.prop_golden_keyboard.ready) {
+        ctx.drawImage(assets.prop_golden_keyboard.img, mx + 12, my + 9, 32, 32);
+      }
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('⌨️ 连点狂敲装忙！', mx + mw * 0.5 + 10, my + 22);
+      ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 10.5px sans-serif';
+      ctx.fillText('降怀疑 -6% · 满 8 下 +¥30 (' + (state.keyMashCount || 0) + '/8)', mx + mw * 0.5 + 10, my + 40);
+      addHit('tapKeyMash', mx, my, mw, mh);
     }
 
     // 户外团建猛点鼓掌互动条
@@ -648,10 +786,114 @@ function createRenderer(canvas, layout, wxApi) {
     }
   }
 
-  // ==================== 主角立绘（bottom-center 贴合桌面 + 实时台词气泡） ====================
+  // ==================== 主角立绘（bottom-center 贴合桌面 + 3 段式真人走动演出） ====================
   function drawPlayer(state, W, playH, sceneCfg) {
     const t = state.totalTime;
     const pCfg = sceneCfg.player || { x: 0.44, bottomY: 0.90, size: 120 };
+
+    if (state.walkMove) {
+      const wm = state.walkMove;
+      const baseFootY = pCfg.bottomY * playH;
+      const runSprite = assets.char_malou_offwork || assets.char_malou_work_away || assets.char_malou_work;
+      let px = pCfg.x * W;
+      let py = baseFootY;
+      let lean = wm.dir * 0.14;
+      let flipX = wm.dir < 0 ? -1 : 1;
+      let showDust = true;
+      let showSpeedLines = true;
+      let bubbleTxt = '';
+      let bubbleBg = '#FFFDF5';
+      let bubbleBorder = '#1E293B';
+      let bubbleTextCol = '#2B1B12';
+
+      if (wm.stage === 'exit') {
+        const p = Math.min(1, wm.elapsed / Math.max(0.01, wm.exitDur));
+        const easeIn = p * p;
+        const startX = pCfg.x * W;
+        const endX = wm.dir > 0 ? (W + 26) : -26;
+        px = startX + (endX - startX) * easeIn;
+        py = baseFootY - Math.abs(Math.sin(p * Math.PI * 3)) * 12;
+        bubbleTxt = wm.excuseText || '借过借过~';
+      } else if (wm.stage === 'door') {
+        const p = Math.min(1, wm.elapsed / Math.max(0.01, wm.doorDur));
+        px = W * (wm.dir > 0 ? (0.36 + p * 0.28) : (0.64 - p * 0.28));
+        py = baseFootY - Math.abs(Math.sin(p * Math.PI * 2.5)) * 14;
+      } else {
+        const p = Math.min(1, wm.elapsed / Math.max(0.01, wm.enterDur));
+        const easeOut = 1 - Math.pow(1 - p, 2);
+        const startX = wm.dir > 0 ? -24 : (W + 24);
+        const endX = pCfg.x * W;
+        px = startX + (endX - startX) * easeOut;
+        py = baseFootY - (1 - easeOut) * Math.abs(Math.sin(p * Math.PI * 2.5)) * 10;
+        if (wm.bossBumpTriggered) {
+          lean = -wm.dir * 0.14 * (1 - p);
+          showSpeedLines = false;
+          bubbleTxt = '😱 老板好！我来送文件的！';
+          bubbleBg = '#FEF2F2';
+          bubbleBorder = '#DC2626';
+          bubbleTextCol = '#991B1B';
+        }
+      }
+
+      drawContactShadow(ctx, px, baseFootY, 32, 8);
+
+      // 脚底淡白扬尘
+      if (showDust) {
+        ctx.save();
+        for (let d = 0; d < 3; d++) {
+          const dx = px - wm.dir * (20 + d * 14);
+          const dy = baseFootY - 6 - d * 3;
+          ctx.fillStyle = 'rgba(241, 245, 249, ' + (0.62 - d * 0.16).toFixed(2) + ')';
+          ctx.beginPath();
+          ctx.arc(dx, dy, 8 - d * 1.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 白色速度线
+      if (showSpeedLines) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.lineWidth = 2.2;
+        for (let s = 0; s < 3; s++) {
+          const lx = px - wm.dir * (28 + s * 6);
+          const ly = py - pCfg.size * (0.28 + s * 0.22);
+          ctx.beginPath();
+          ctx.moveTo(lx, ly);
+          ctx.lineTo(lx - wm.dir * (24 + s * 8), ly);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(lean);
+      ctx.scale(flipX, 1);
+      drawSpriteBottom(ctx, runSprite, 0, 0, pCfg.size, !!sceneCfg.bottomFade);
+      ctx.restore();
+
+      if (wm.carryingMoney) {
+        const bagX = px - wm.dir * 26;
+        const bagY = py - pCfg.size * 0.42 + Math.sin(t * 18) * 3;
+        ctx.font = '20px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('💰', bagX, bagY);
+      }
+
+      if (wm.bossBumpTriggered) {
+        ctx.font = '16px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('💦', px + wm.dir * 28, py - pCfg.size * 0.85);
+      }
+
+      if (bubbleTxt) {
+        drawSpeechBubble(ctx, bubbleTxt, Math.max(88, Math.min(W - 88, px)), py - pCfg.size - 4, bubbleBg, bubbleBorder, bubbleTextCol, 178, W);
+      }
+      return;
+    }
+
     const hopY = Math.sin((state.hopAnim || 0) * Math.PI) * 28;
     const px = pCfg.x * W;
     const py = pCfg.bottomY * playH - hopY;
@@ -663,8 +905,11 @@ function createRenderer(canvas, layout, wxApi) {
       qScaleX = 1 + Math.sin(p * Math.PI) * 0.14;
       qScaleY = 1 - Math.sin(p * Math.PI) * 0.12;
     }
-    const offsetX = state.isSlacking ? 0 : Math.sin(t * 42) * 1.8;
-    const offsetY = state.isSlacking ? Math.sin(t * 6.5) * 4.0 : Math.abs(Math.sin(t * 42)) * 1.2;
+    const inLunch = state.lunchBreakLeft > 0;
+    const offsetX = (inLunch || state.isSlacking) ? 0 : Math.sin(t * 42) * 1.8;
+    const offsetY = inLunch
+      ? Math.sin(t * 5.2) * 3.5
+      : (state.isSlacking ? Math.sin(t * 6.5) * 4.0 : Math.abs(Math.sin(t * 42)) * 1.2);
 
     drawContactShadow(ctx, px, pCfg.bottomY * playH, 34, 9);
 
@@ -678,9 +923,17 @@ function createRenderer(canvas, layout, wxApi) {
     }
 
     const workSprite = sceneCfg.hasDesk ? assets.char_malou_work : (assets.char_malou_work_away || assets.char_malou_work);
-    const sprite = state.isSlacking ? assets.char_malou_slack : workSprite;
+    const sprite = (inLunch || state.isSlacking) ? assets.char_malou_slack : workSprite;
     drawSpriteBottom(ctx, sprite, 0, 0, pCfg.size, !!sceneCfg.bottomFade);
     ctx.restore();
+
+    if (inLunch) {
+      if (state.lunchMode === 'nap' && assets.prop_nap_zzz && assets.prop_nap_zzz.ready) {
+        ctx.drawImage(assets.prop_nap_zzz.img, px + 30, py - pCfg.size * 0.92 + Math.sin(t * 4) * 4, 34, 34);
+      } else if (assets.prop_lunch_bento && assets.prop_lunch_bento.ready) {
+        ctx.drawImage(assets.prop_lunch_bento.img, px + 34, py - pCfg.size * 0.34 + Math.sin(t * 4.5) * 3, 34, 34);
+      }
+    }
 
     const headTopY = py - pCfg.size - 2;
     const totalMult = (state.comboTier === 3 ? 3.0 : (state.comboTier === 2 ? 2.0 : 1.0)) + (state.clutchBonusMult || 0);
@@ -694,8 +947,8 @@ function createRenderer(canvas, layout, wxApi) {
         state.playerSpeech.text,
         Math.max(84, px - 10),
         headTopY,
-        state.isSlacking ? '#ECFDF5' : '#FFFDF5',
-        state.isSlacking ? '#059669' : '#2B1B12',
+        (inLunch || state.isSlacking) ? '#ECFDF5' : '#FFFDF5',
+        (inLunch || state.isSlacking) ? '#059669' : '#2B1B12',
         '#1E293B',
         166,
         W
@@ -708,21 +961,32 @@ function createRenderer(canvas, layout, wxApi) {
   }
 
   function drawFloatTips(state, W, H) {
-    ctx.font = 'bold 15px sans-serif';
-    ctx.textAlign = 'center';
-    state.floatTips.forEach(function (tip) {
+    if (!state.floatTips || state.floatTips.length === 0) return;
+    const sorted = state.floatTips.slice().sort(function (a, b) { return a.y - b.y; });
+    const yPositions = [];
+    sorted.forEach(function (tip, idx) {
+      let yPx = tip.y * H;
+      if (idx > 0) {
+        yPx = Math.max(yPx, yPositions[idx - 1] + 30);
+      }
+      yPositions.push(yPx);
+
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, tip.life / tip.maxLife));
-      ctx.fillStyle = 'rgba(0,0,0,0.82)';
-      ctx.fillText(tip.text, tip.x * W + 1.5, tip.y * H + 1.5);
-      ctx.fillStyle = tip.color;
-      ctx.fillText(tip.text, tip.x * W, tip.y * H);
+      ctx.font = 'bold 12.5px sans-serif';
+      const tw = Math.min(W - 36, Math.max(132, ctx.measureText(tip.text).width + 26));
+      const tx = W * 0.5 - tw * 0.5;
+      const ty = yPx - 14;
+      fillRoundRect(ctx, tx, ty, tw, 24, 12, 'rgba(15, 23, 42, 0.90)', tip.color || '#ffd166', 1.4);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = tip.color || '#ffd166';
+      drawTextEllipsis(ctx, tip.text, W * 0.5, ty + 16.5, tw - 16);
       ctx.restore();
     });
   }
 
   // ==================== 局内 HUD（严格垂直分层 + 老板雷达条 + 下 25% 丝滑切区） ====================
-  function drawInGameHUD(state, lv, W, H, playH, stageTop) {
+  function drawInGameHUD(state, storage, lv, W, H, playH, stageTop) {
     const topY = layout.safeTop;
     const rightLimit = layout.capsuleLeft - 8;
     const bossHere = state.bossZone === state.zone;
@@ -756,11 +1020,6 @@ function createRenderer(canvas, layout, wxApi) {
       ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText(Math.floor(state.elevatorFloor || 1) + 'F', 34, topY + 54);
     }
-    if (activeMechHud === 'wfh_cam' && bossHere && (state.bossState === 'WARN' || state.bossState === 'STARE')) {
-      fillRoundRect(ctx, W * 0.5 - 118, stageTop - 2, 236, 26, 13, '#dc2626', '#fef08a', 1.8);
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('🔴 视频连线查岗中！松手装网卡！', W * 0.5, stageTop + 15);
-    }
 
     fillRoundRect(ctx, 12, topY, 32, 32, 10, 'rgba(15,23,42,0.82)', 'rgba(255,255,255,0.18)', 1);
     ctx.fillStyle = '#fff'; ctx.font = '15px sans-serif'; ctx.textAlign = 'center';
@@ -770,15 +1029,24 @@ function createRenderer(canvas, layout, wxApi) {
     const cardX = 50;
     const cardW = Math.max(146, rightLimit - cardX);
     const highSusp = state.suspicion >= (CONFIG.highSuspicionThreshold || 70);
-    fillRoundRect(ctx, cardX, topY, cardW, 54, 14, 'rgba(15,23,42,0.86)', highSusp ? '#ef4444' : 'rgba(255,255,255,0.16)', highSusp ? 1.5 : 1);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = state.endlessMode ? '#fbbf24' : '#4dff9e'; ctx.font = 'bold 11px sans-serif';
-    const curZoneTitle = state.endlessMode
-      ? ('🔥 无尽第' + state.endlessWave + '波 · ' + (state.endlessSceneName || '狂飙') + ' ×' + (state.endlessMult || 1.5).toFixed(1))
-      : ('第' + lv.id + '关 · ' + (state.zone === 0 ? (lv.zone0Name || '工位') : ZONES[state.zone].name));
-    const moneyStr = '¥' + Math.floor(state.salary) + (state.endlessMode ? '' : (' / ¥' + lv.target));
-    drawTextEllipsis(ctx, curZoneTitle + '  ' + moneyStr, cardX + 10, topY + 17, cardW - 18);
+    fillRoundRect(ctx, cardX, topY, cardW, 56, 14, 'rgba(15,23,42,0.88)', highSusp ? '#ef4444' : 'rgba(255,255,255,0.18)', highSusp ? 1.5 : 1);
 
+    // 顶栏第 1 行：大字工资 + 大字时钟
+    ctx.textAlign = 'left';
+    ctx.fillStyle = state.endlessMode ? '#fbbf24' : '#4dff9e'; ctx.font = 'bold 14px sans-serif';
+    const moneyBig = state.endlessMode
+      ? ('🔥第' + state.endlessWave + '波 ¥' + Math.floor(state.salary))
+      : ('¥' + Math.floor(state.salary) + ' / ¥' + lv.target);
+    drawTextEllipsis(ctx, moneyBig, cardX + 10, topY + 21, cardW * 0.56);
+
+    const clockStr = state.endlessMode
+      ? ('下波' + Math.ceil(state.endlessWaveTimer || 0) + 's')
+      : (state.clockText || '09:00');
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fde047'; ctx.font = 'bold 14px sans-serif';
+    ctx.fillText('🕒 ' + clockStr, cardX + cardW - 10, topY + 21);
+
+    // 顶栏第 2 行：红心 + 绿→黄→红怀疑色条 + 老板心情标签
     const hearts = '❤️'.repeat(Math.max(0, CONFIG.maxCaughtStrikes - state.caughtCount)) + '🖤'.repeat(state.caughtCount);
     const carried = [];
     if (state.decoyShieldCharges > 0) carried.push('🪆替身');
@@ -786,27 +1054,31 @@ function createRenderer(canvas, layout, wxApi) {
     if (state.americanoDoubleLeft > 0) carried.push('🧊双倍' + Math.ceil(state.americanoDoubleLeft) + 's');
     if (state.fakeoutRadarActive) carried.push('📡雷达');
     if (state.activeOpeningBuff === 'early_warn') carried.push('⏰预警+1s');
+    if (state.lunchBreakLeft > 0) carried.push(state.lunchMode === 'nap' ? '😴午睡中' : '🍱干饭中');
 
-    const clockStr = state.endlessMode
-      ? ('下波' + Math.ceil(state.endlessWaveTimer || 0) + 's')
-      : (state.clockText || '09:00');
-    ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 10px sans-serif';
-    drawTextEllipsis(
-      ctx,
-      hearts + ' 🕒' + clockStr + ' 怀' + Math.round(state.suspicion) + '% 班' + Math.round(state.banwei) + '%',
-      cardX + 10, topY + 35, cardW - 18
-    );
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 10.5px sans-serif';
+    ctx.fillText(hearts + ' 怀疑:', cardX + 10, topY + 42);
 
-    const miniW = (cardW - 28) / 3;
-    [
-      { val: state.suspicion, col: highSusp ? '#ef4444' : '#ff4757' },
-      { val: state.banwei, col: '#4ade80' },
-      { val: state.workProgress, col: '#38bdf8' }
-    ].forEach(function (mb, idx) {
-      const mx = cardX + 10 + idx * (miniW + 4);
-      fillRoundRect(ctx, mx, topY + 42, miniW, 5, 2.5, 'rgba(255,255,255,0.14)');
-      fillRoundRect(ctx, mx, topY + 42, Math.max(3, miniW * (mb.val / 100)), 5, 2.5, mb.col);
-    });
+    const barX = cardX + 82;
+    const barW = Math.max(40, cardW - 148);
+    const barY2 = topY + 33;
+    fillRoundRect(ctx, barX, barY2, barW, 10, 5, 'rgba(255,255,255,0.14)');
+    const suspGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+    suspGrad.addColorStop(0, '#22c55e');
+    suspGrad.addColorStop(0.55, '#facc15');
+    suspGrad.addColorStop(1, '#ef4444');
+    fillRoundRect(ctx, barX, barY2, Math.max(4, barW * Math.min(1, state.suspicion / 100)), 10, 5, suspGrad);
+
+    const mood = state.bossMood || 'normal';
+    const moodText = mood === 'relaxed' ? '😌轻松' : (mood === 'angry' ? '😤暴躁' : '🧐认真');
+    const moodCol = mood === 'relaxed' ? '#4ade80' : (mood === 'angry' ? '#fca5a5' : '#93c5fd');
+    if (mood === 'angry' && assets.prop_mood_angry_cloud && assets.prop_mood_angry_cloud.ready) {
+      ctx.drawImage(assets.prop_mood_angry_cloud.img, cardX + cardW - 58, topY + 30, 14, 14);
+    }
+    ctx.textAlign = 'right';
+    ctx.fillStyle = moodCol; ctx.font = 'bold 10.5px sans-serif';
+    ctx.fillText(moodText, cardX + cardW - 10, topY + 42);
 
     // 独立 ⏸ 暂停按钮（严格右对齐，绝不与雷达条/横幅重叠）
     const pauseY = Math.max(topY + 38, layout.capsuleBottom + 4);
@@ -823,9 +1095,9 @@ function createRenderer(canvas, layout, wxApi) {
       return (ZONES[z] && ZONES[z].name) || '工位';
     }
     if (state.lunchBreakLeft > 0) {
-      fillRoundRect(ctx, 12, radarY, radarW, 22, 11, 'rgba(180,83,9,0.94)', '#fde047', 1.2);
-      ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center';
-      drawTextEllipsis(ctx, '🍱 午休干饭中（零抓包 ' + Math.ceil(state.lunchBreakLeft) + 's）· 老板去食堂了', 12 + radarW * 0.5, radarY + 15, radarW - 14);
+      fillRoundRect(ctx, 12, radarY, radarW, 22, 11, 'rgba(15,23,42,0.86)', 'rgba(253,224,71,0.45)', 1.1);
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center';
+      drawTextEllipsis(ctx, '👀 老板在：食堂干饭（午休零抓包 ' + Math.ceil(state.lunchBreakLeft) + 's）', 12 + radarW * 0.5, radarY + 15, radarW - 14);
     } else {
       const curBossZ = state.bossZone >= 0 ? getZoneShortName(state.bossZone) : '走廊';
       const nextBossZ = getZoneShortName(state.bossNextZone || 0);
@@ -840,10 +1112,15 @@ function createRenderer(canvas, layout, wxApi) {
       drawTextEllipsis(ctx, radarTxt, 12 + radarW * 0.5, radarY + 15, radarW - 14);
     }
 
-    // ==================== 顶部单行瘦身主横幅（y = radarY + 28，绝不叠罗汉） ====================
+    // ==================== 顶部唯一主横幅槽位（y = radarY + 28，绝不叠罗汉） ====================
     let infoY = radarY + 28;
 
-    if (bossHere && state.bossState === 'WARN') {
+    if (activeMechHud === 'wfh_cam' && bossHere && (state.bossState === 'WARN' || state.bossState === 'STARE')) {
+      fillRoundRect(ctx, 14, infoY, W - 28, 30, 15, '#dc2626', '#fef08a', 1.8);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12.5px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🔴 视频连线查岗中！松手装网卡！', W * 0.5, infoY + 20);
+      infoY += 36;
+    } else if (bossHere && state.bossState === 'WARN') {
       const hasGossipMax = state.npcBond && state.npcBond.npc_pantry_gossip >= 3;
       const isKnownFake = (hasGossipMax || state.fakeoutRadarActive || state.predictCharges > 0 || state.zone === 2 || state.pantryIntelLeft > 0) && state.bossPlannedFakeout;
       const bw = W - 24;
@@ -858,11 +1135,6 @@ function createRenderer(canvas, layout, wxApi) {
       ctx.strokeStyle = Math.floor(state.totalTime * 16) % 2 === 0 ? '#ef4444' : '#facc15';
       ctx.lineWidth = 8;
       ctx.strokeRect(4, 4, W - 8, playH - 8);
-    } else if (state.pptFlipWarnLeft > 0) {
-      fillRoundRect(ctx, 14, infoY, W - 28, 28, 14, '#be123c', '#fde047', 1.6);
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('📊 PPT 翻页突击倒计时 ' + Math.ceil(state.pptFlipWarnLeft) + 's！准备装忙！', W * 0.5, infoY + 18);
-      infoY += 34;
     } else if (state.activeEvent) {
       const ev = state.activeEvent;
       const bw = W - 28;
@@ -884,10 +1156,28 @@ function createRenderer(canvas, layout, wxApi) {
         ctx.lineWidth = 6;
         ctx.strokeRect(3, 3, W - 6, playH - 6);
       }
+    } else if (state.emperorShowtimeLeft > 0) {
+      fillRoundRect(ctx, 14, infoY, W - 28, 30, 15, '#d97706', '#fef08a', 2.0);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('👑 影帝时刻！3连极限装忙 · 工资 ×2 (' + Math.ceil(state.emperorShowtimeLeft) + 's)', W * 0.5, infoY + 20);
+      if (assets.prop_emperor_crown && assets.prop_emperor_crown.ready) {
+        ctx.drawImage(assets.prop_emperor_crown.img, W * 0.5 - 24, infoY + 36 + Math.sin(state.totalTime * 8) * 3, 48, 48);
+      }
+      infoY += 36;
+    } else if (state.pptFlipWarnLeft > 0) {
+      fillRoundRect(ctx, 14, infoY, W - 28, 28, 14, '#be123c', '#fde047', 1.6);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('📊 PPT 翻页突击倒计时 ' + Math.ceil(state.pptFlipWarnLeft) + 's！准备装忙！', W * 0.5, infoY + 18);
+      infoY += 34;
     } else if (state.goldRushLeft > 0) {
       fillRoundRect(ctx, 16, infoY, W - 32, 28, 14, '#d97706', '#fef08a', 1.4);
       ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('🧋 拼单黄金潮 ×3（剩余 ' + Math.ceil(state.goldRushLeft) + 's）', W * 0.5, infoY + 18);
+      infoY += 34;
+    } else if (state.lunchBreakLeft > 0) {
+      fillRoundRect(ctx, 16, infoY, W - 32, 28, 14, '#b45309', '#fde047', 1.4);
+      ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🍱 12:00 午休自由活动！零抓包狂摸 (' + Math.ceil(state.lunchBreakLeft) + 's)', W * 0.5, infoY + 18);
       infoY += 34;
     } else if (state.bannerLeft > 0 && state.bannerText) {
       const sc = elasticScale(state.bannerElapsed || 0);
@@ -922,12 +1212,13 @@ function createRenderer(canvas, layout, wxApi) {
       ctx.strokeRect(5, 5, W - 10, playH - 10);
     }
 
-    // 至多 1 条极细次级情报条
-    if (state.bossPredictionText && state.bossState !== 'WARN') {
+    // 至多 1 条极细次级情报条（午休期间老板不在办公室，不显示）
+    if (state.lunchBreakLeft <= 0 && state.bossPredictionText && state.bossState !== 'WARN') {
       const isFake = state.bossPredictionText.indexOf('假动作') !== -1;
       fillRoundRect(ctx, 34, infoY, W - 68, 22, 11, isFake ? 'rgba(2,132,199,0.9)' : 'rgba(220,38,38,0.9)', '#fff', 1);
       ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
       drawTextEllipsis(ctx, state.bossPredictionText, W * 0.5, infoY + 15, W - 82);
+      infoY += 26;
     }
 
     // 中央大字闪现提示（按住！/ 松手！/ 极限装忙！）
@@ -957,16 +1248,44 @@ function createRenderer(canvas, layout, wxApi) {
       ctx.fillText('新手保护：前 2 次被抓仅口头吓唬不扣命（已触发 ' + state.tutorialScaresUsed + '/' + state.tutorialFreeCatches + '）', W * 0.5, ty + 43);
     }
 
-    // V2 主动整活大招槽（固定在 y = 172..222 安全区）
-    const uy = Math.max(radarY + 68, topY + 128);
+    // V2 主动整活大招槽（安全避让主横幅与八卦情报条）
+    const uy = Math.max(infoY + 6, topY + 128);
+    let carriedRight = 12;
     if (carried.length > 0) {
-      const cw = Math.min(200, W - 102);
+      const cw = Math.min(182, W - 102);
       fillRoundRect(ctx, 12, uy, cw, 22, 11, 'rgba(15,23,42,0.84)', '#fbbf24', 1.1);
       ctx.textAlign = 'left'; ctx.fillStyle = '#fde68a'; ctx.font = 'bold 10px sans-serif';
       drawTextEllipsis(ctx, '🎒 ' + carried.join(' · '), 20, uy + 14.5, cw - 16);
+      carriedRight = 12 + cw + 6;
+    }
+    if (state.reverseGraceLeft > 0) {
+      const maxGw = (W - 84) - carriedRight;
+      if (maxGw >= 78) {
+        const gw = Math.min(116, maxGw);
+        fillRoundRect(ctx, carriedRight, uy, gw, 22, 11, 'rgba(5,150,105,0.92)', '#86efac', 1.2);
+        ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 10px sans-serif';
+        drawTextEllipsis(ctx, '🛡️ 切态保护 ' + state.reverseGraceLeft.toFixed(1) + 's', carriedRight + gw * 0.5, uy + 14.5, gw - 10);
+      }
     }
 
-    if (!state.tutorialActive) {
+    if (state.l1TrialUltAvailable && !state.l1TrialUltUsed) {
+      const ux = W - 88;
+      const uw = 76;
+      const uh = 54;
+      const pulseSc = 1 + Math.sin(state.totalTime * 8) * 0.06;
+      ctx.save();
+      ctx.translate(ux + uw * 0.5, uy + uh * 0.5);
+      ctx.scale(pulseSc, pulseSc);
+      ctx.translate(-(ux + uw * 0.5), -(uy + uh * 0.5));
+      fillRoundRect(ctx, ux, uy, uw, uh, 14, '#2563eb', '#fde047', 2.4);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047'; ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('⚡ 免费试用', ux + uw * 0.5, uy + 22);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11.5px sans-serif';
+      ctx.fillText('假装蓝屏!', ux + uw * 0.5, uy + 40);
+      ctx.restore();
+      addHit('castL1TrialUlt', ux - 4, uy - 4, uw + 8, uh + 8);
+    } else if (!state.tutorialActive || (state.ultActiveLeft > 0)) {
       const ux = W - 78;
       const uw = 66;
       const uh = 50;
@@ -1018,20 +1337,23 @@ function createRenderer(canvas, layout, wxApi) {
       addHit('extract', W * 0.5 - 108, playH - 36, 216, 28);
     }
 
-    // ==================== 下方固定四区域按钮栏 ====================
+    // ==================== 下方固定四区域按钮栏（动态拉伸铺满安全区，消除纯黑空白） ====================
     const dockH = H - playH;
     fillRoundRect(ctx, 0, playH, W, dockH, 0, '#0f172a', 'rgba(255,255,255,0.16)', 1.5);
 
-    const usableH = dockH - layout.safeBottom;
+    const statusH = 24;
+    const statusY = H - layout.safeBottom - statusH - 4;
     ctx.fillStyle = state.rawPressing ? '#fbbf24' : '#94a3b8';
     ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
     const dockHint = !state.zonesUnlocked
       ? '🔒 第 1 关工位特训 · 通关解锁 3 大新摸鱼区'
-      : '👇 直接点击切换区域（自动装忙·丝滑转场）';
-    ctx.fillText(dockHint, W * 0.5, playH + 19);
+      : (state.lunchBreakLeft > 0
+        ? '🍱 午休干饭中：绝不装忙不扣血 · 自由串门聊八卦'
+        : '👇 直接点击切换区域（3段真人走位·丝滑过门）');
+    ctx.fillText(dockHint, W * 0.5, playH + 17);
 
-    const btnY = playH + 28;
-    const btnH = Math.max(56, Math.min(84, usableH - 34));
+    const btnY = playH + 24;
+    const btnH = Math.max(60, statusY - btnY - 6);
 
     if (!state.zonesUnlocked) {
       const previewCards = [
@@ -1068,7 +1390,8 @@ function createRenderer(canvas, layout, wxApi) {
       const zw = (W - 24 - gap * 3) / 4;
       ZONES.forEach(function (z, i) {
         const zx = 12 + i * (zw + gap);
-        const isActive = state.zone === i;
+        const isWalkingTo = state.walkMove && state.walkMove.toZone === i;
+        const isActive = isWalkingTo || (!state.walkMove && state.zone === i);
         const bossAt = state.bossZone === i;
         const intelTarget = (state.fakeoutRadarActive || state.predictCharges > 0 || state.intelLeft > 0) && state.bossNextZone === i;
         const lockedPress = state.rawPressing;
@@ -1077,18 +1400,18 @@ function createRenderer(canvas, layout, wxApi) {
         if (lockedPress && !isActive) ctx.globalAlpha = 0.55;
         fillRoundRect(
           ctx, zx, btnY, zw, btnH, 16,
-          isActive ? '#10B981' : 'rgba(30,41,59,0.92)',
-          isActive ? '#A7F3D0' : (intelTarget ? '#38bdf8' : 'rgba(255,255,255,0.18)'),
+          isWalkingTo ? '#0284c7' : (isActive ? '#10B981' : 'rgba(30,41,59,0.92)'),
+          isWalkingTo ? '#fde047' : (isActive ? '#A7F3D0' : (intelTarget ? '#38bdf8' : 'rgba(255,255,255,0.18)')),
           isActive ? 2.2 : 1.2
         );
         ctx.textAlign = 'center';
         ctx.fillStyle = '#FFFFFF';
         ctx.font = '20px sans-serif';
-        ctx.fillText(z.icon, zx + zw * 0.5, btnY + btnH * 0.36);
+        ctx.fillText(z.icon, zx + zw * 0.5, btnY + btnH * 0.34);
         ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 13px sans-serif';
-        drawTextEllipsis(ctx, zLabel, zx + zw * 0.5, btnY + btnH * 0.64, zw - 6);
-        ctx.fillStyle = isActive ? '#ECFDF5' : '#94a3b8'; ctx.font = '10px sans-serif';
-        drawTextEllipsis(ctx, z.shortTag, zx + zw * 0.5, btnY + btnH * 0.86, zw - 8);
+        drawTextEllipsis(ctx, zLabel, zx + zw * 0.5, btnY + btnH * 0.62, zw - 6);
+        ctx.fillStyle = isWalkingTo ? '#fef08a' : (isActive ? '#ECFDF5' : '#94a3b8'); ctx.font = '10px sans-serif';
+        drawTextEllipsis(ctx, isWalkingTo ? '🚶前往中' : z.shortTag, zx + zw * 0.5, btnY + btnH * 0.84, zw - 8);
         if (bossAt) {
           ctx.fillStyle = '#ef4444';
           ctx.beginPath(); ctx.arc(zx + zw - 10, btnY + 10, 5, 0, Math.PI * 2); ctx.fill();
@@ -1097,6 +1420,22 @@ function createRenderer(canvas, layout, wxApi) {
         addHit('zone', zx, btnY, zw, btnH, i);
       });
     }
+
+    // 底部紧贴安全区：当前生效 Buff / 装备状态条
+    const save = storage ? storage.get() : {};
+    const gear = save.gearUpgrades || {};
+    const statusParts = [];
+    const totalShields = (state.openingShieldCharges || 0) + (state.decoyShieldCharges || 0);
+    if (totalShields > 0) statusParts.push('🛡️掩护盾×' + totalShields);
+    if ((gear.rearMirror || 0) > 0) statusParts.push('🔍后视镜Lv.' + gear.rearMirror);
+    else if ((gear.privacyFilm || 0) > 0) statusParts.push('📱防窥膜Lv.' + gear.privacyFilm);
+    if ((gear.silentKey || 0) > 0) statusParts.push('⌨️静音键盘Lv.' + gear.silentKey);
+    if (state.emperorShowtimeLeft > 0) statusParts.push('👑影帝×2(' + Math.ceil(state.emperorShowtimeLeft) + 's)');
+    else if (state.americanoDoubleLeft > 0) statusParts.push('🧊美式×2(' + Math.ceil(state.americanoDoubleLeft) + 's)');
+    statusParts.push('倍率上限 ' + (CONFIG.maxSalaryMult || 3.5).toFixed(1) + 'x');
+    fillRoundRect(ctx, 12, statusY, W - 24, statusH, 12, 'rgba(30, 41, 59, 0.88)', 'rgba(148, 163, 184, 0.35)', 1);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center';
+    drawTextEllipsis(ctx, statusParts.join(' · '), W * 0.5, statusY + 16, W - 40);
   }
 
   // ==================== 18:00「光速打卡下班」高光演出动画 ====================
@@ -1306,28 +1645,28 @@ function createRenderer(canvas, layout, wxApi) {
     addHit('toggleMute', 14, topY, 30, 30);
 
     const nickMaxW = Math.max(120, Math.min(226, layout.capsuleLeft - 60));
-    fillRoundRect(ctx, 52, topY, nickMaxW, 30, 15, 'rgba(15, 23, 42, 0.78)', 'rgba(255, 255, 255, 0.16)', 1.2);
+    fillRoundRect(ctx, 52, topY, nickMaxW, 38, 19, 'rgba(15, 23, 42, 0.82)', 'rgba(77, 255, 158, 0.45)', 1.3);
     ctx.fillStyle = '#FEF3C7';
-    ctx.font = 'bold 11px sans-serif';
+    ctx.font = 'bold 11.5px sans-serif';
     ctx.textAlign = 'center';
     const walletStr = '¥' + Math.floor(save.walletCoins || 0);
     const titleStr = save.highestTitle || '带薪萌新';
     drawTextEllipsis(
       ctx,
-      '🐒 ' + walletStr + ' · ' + titleStr + ' · ' + state.playerName,
+      '🐒 ' + walletStr + ' · ' + titleStr + ' · ' + state.playerName + ' ✏️',
       52 + nickMaxW * 0.5,
-      topY + 19,
+      topY + 23,
       nickMaxW - 14
     );
-    addHit('openNameModal', 52, topY, nickMaxW, 30);
+    addHit('openNameModal', 46, topY - 8, nickMaxW + 14, 38 + 16);
 
     // 轻量化版本号小标（保留 5 连点调试面板）
-    fillRoundRect(ctx, 14, topY + 36, 48, 18, 9, 'rgba(15, 23, 42, 0.42)', 'rgba(255, 255, 255, 0.10)', 1);
+    fillRoundRect(ctx, 14, topY + 42, 48, 18, 9, 'rgba(15, 23, 42, 0.42)', 'rgba(255, 255, 255, 0.10)', 1);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
     ctx.font = 'bold 9px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('v' + GAME_META.version, 38, topY + 48.5);
-    addHit('tapVersion', 14, topY + 36, 48, 18);
+    ctx.fillText('v' + GAME_META.version, 38, topY + 54.5);
+    addHit('tapVersion', 14, topY + 42, 48, 18);
 
     // 2. 双行 3D 卡通立体主标题
     function draw3DTitleLine(text, cx, cy, fontSize) {
@@ -1520,14 +1859,16 @@ function createRenderer(canvas, layout, wxApi) {
 
     // 7. 4 格通透玻璃底部导航栏（去重：去掉重复选关卡格）
     const dailyState = storage.getDailyTasks();
+    const checkinState = typeof storage.getCheckinState === 'function' ? storage.getCheckinState() : { canClaim: false };
+    const gearUpgradable = typeof storage.hasUpgradableGear === 'function' && storage.hasUpgradableGear();
     const navGap = 10;
     const navMargin = 18;
     const navW = (W - navMargin * 2 - navGap * 3) / 4;
     const navItems = [
-      { id: 'openGear', ico: '🎒', label: '装备库', dot: false },
-      { id: 'openDaily', ico: '📋', label: '每日任务', dot: !dailyState.allDone },
-      { id: 'openWardrobe', ico: '👑', label: '称号皮肤', dot: false },
-      { id: 'openRank', ico: '🏆', label: '排行榜', dot: false }
+      { id: 'openGear', ico: '🎒', label: '装备库', dot: false, badge: gearUpgradable ? '可升级!' : '' },
+      { id: 'openDaily', ico: '📋', label: '每日任务', dot: !dailyState.allDone || !!checkinState.canClaim, badge: '' },
+      { id: 'openWardrobe', ico: '👑', label: '称号皮肤', dot: false, badge: '' },
+      { id: 'openRank', ico: '🏆', label: '排行榜', dot: false, badge: '' }
     ];
     navItems.forEach(function (item, i) {
       const nx = navMargin + i * (navW + navGap);
@@ -1548,7 +1889,12 @@ function createRenderer(canvas, layout, wxApi) {
       ctx.fillStyle = '#F1F5F9';
       ctx.font = 'bold 11px sans-serif';
       drawTextEllipsis(ctx, item.label, nx + navW * 0.5, navY + (compact ? 49 : 54), navW - 8);
-      if (item.dot) {
+      if (item.badge) {
+        const bBob = Math.sin(state.totalTime * 6) * 2.5;
+        fillRoundRect(ctx, nx + navW - 46, navY - 8 + bBob, 48, 17, 8.5, '#dc2626', '#fde047', 1.2);
+        ctx.fillStyle = '#fef08a'; ctx.font = 'bold 9.5px sans-serif';
+        ctx.fillText(item.badge, nx + navW - 22, navY + 3.5 + bBob);
+      } else if (item.dot) {
         ctx.fillStyle = '#EF4444';
         ctx.beginPath();
         ctx.arc(nx + navW - 10, navY + 11, 4.5, 0, Math.PI * 2);
@@ -1704,13 +2050,14 @@ function createRenderer(canvas, layout, wxApi) {
     const my = H * 0.24;
     fillRoundRect(ctx, mx, my, mw, 310, 22, '#0f172a', '#ef4444', 2.5);
 
+    const isEmg = !!state.reviveIsEmergency;
     ctx.textAlign = 'center';
     ctx.fillStyle = '#fca5a5'; ctx.font = 'bold 20px sans-serif';
-    ctx.fillText('⚠️ HR / 老板约谈警告', W * 0.5, my + 44);
+    ctx.fillText(isEmg ? '🚑 仅剩 1 颗心！职场急救触发' : '⚠️ HR / 老板约谈警告', W * 0.5, my + 44);
     ctx.fillStyle = '#e2e8f0'; ctx.font = '14px sans-serif';
-    ctx.fillText('已经被抓满 3 次！当前工资 ¥' + Math.floor(state.salary), W * 0.5, my + 82);
-    ctx.fillStyle = '#fde68a'; ctx.font = 'bold 13px sans-serif';
-    ctx.fillText('看一次激励视频可原地清零被抓次数，继续冲向 18:00！', W * 0.5, my + 112);
+    ctx.fillText(isEmg ? ('再被抓 1 次就要扣光工资啦！(当前 ¥' + Math.floor(state.salary) + ')') : ('已经被抓满 3 次！当前工资 ¥' + Math.floor(state.salary)), W * 0.5, my + 82);
+    ctx.fillStyle = '#fde68a'; ctx.font = 'bold 12.5px sans-serif';
+    ctx.fillText('额外赠送 1 层免抓护盾（每局限 1 次）', W * 0.5, my + 112);
 
     const locked = state.popupLockTimer > 0;
     if (locked) {
@@ -1720,103 +2067,218 @@ function createRenderer(canvas, layout, wxApi) {
 
     drawButton(
       'reviveAd', mx + 22, my + 152, mw - 44, 54,
-      locked ? '⏳ 按钮就绪中…' : '🎬 看广告原地复活（清零被抓次数）',
+      locked ? '⏳ 按钮就绪中…' : '🎬 看视频急救：回满 3 颗心',
       locked ? '#334155' : '#10b981', locked ? '#64748b' : '#86efac', null, 15
     );
-    drawButton('declineRevive', mx + 22, my + 222, mw - 44, 44, '认栽结算', '#334155', '#64748b', null, 14);
+    drawButton(
+      'declineRevive', mx + 22, my + 222, mw - 44, 44,
+      isEmg ? '头铁硬刚（继续 1 心挑战）' : '认栽结算',
+      '#334155', '#64748b', null, 14
+    );
   }
 
   function drawResultModal(state, storage, W, H) {
     const save = storage.get();
     const lv = LEVELS[state.levelIdx];
+    const starTargets = lv.starTargets || [Math.floor(lv.target * 0.65), lv.target, Math.floor(lv.target * 1.4)];
+    const modalTitle = state.endlessMode
+      ? ('🔥 无尽狂飙 · 第' + state.endlessWave + '波')
+      : (!state.won
+        ? '📋 约谈结束·未通关'
+        : (state.targetMet ? '🎉 达标转正！18:00 下班！' : ('💼 保底 1★（未达目标 ¥' + lv.target + '）')));
+
     const m = drawModalFrame(
       W, H,
-      state.endlessMode ? ('🔥 无尽狂飙 · 第' + state.endlessWave + '波') : (state.won ? '🎉 18:00 打卡下班！' : '📋 约谈结束·下班回家'),
-      state.titleInfo ? state.titleInfo.quote : ''
+      modalTitle,
+      state.titleInfo ? state.titleInfo.quote : '',
+      { fullHeight: true }
     );
 
     ctx.textAlign = 'center';
-    const titleLabel = state.playerName + ' · ' + (state.titleInfo ? state.titleInfo.title : '带薪摸鱼王');
-    fillRoundRect(ctx, W * 0.5 - 134, m.my + 64, 268, 28, 14, 'rgba(16,185,129,0.22)', '#4dff9e', 1.4);
-    ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 13px sans-serif';
-    drawTextEllipsis(ctx, '🏷️ ' + titleLabel, W * 0.5, m.my + 83, 250);
+    const starText = state.won ? ('★'.repeat(state.stars) + '☆'.repeat(3 - state.stars)) : '☆☆☆ 未通关';
+    ctx.fillStyle = '#facc15'; ctx.font = 'bold 16px sans-serif';
+    ctx.fillText(starText + (state.doubleSalaryUsed ? ' · 🔥已翻倍×2' : ''), W * 0.5, m.my + 72);
 
-    ctx.fillStyle = '#ffd166'; ctx.font = 'bold 38px sans-serif';
-    ctx.fillText('¥' + Math.floor(state.salary), W * 0.5, m.my + 128);
+    ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 31px sans-serif';
+    ctx.fillText('¥' + Math.floor(state.salary) + (state.endlessMode ? '' : (' / ¥' + lv.target)), W * 0.5, m.my + 104);
 
-    ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 11px sans-serif';
-    const starText = state.won ? ('★'.repeat(state.stars) + '☆'.repeat(3 - state.stars)) : '未通关';
-    const dblTag = state.doubleSalaryUsed ? ' · 🔥已翻倍×2' : '';
-    ctx.fillText(starText + ' · 目标 ¥' + lv.target + dblTag + ' · 余额 🪙' + Math.floor(save.walletCoins || 0), W * 0.5, m.my + 150);
-
-    let boxY = m.my + 160;
-    if ((state.lastBankedPocketOnFinish || 0) > 0) {
-      fillRoundRect(ctx, m.mx + 16, boxY, m.mw - 32, 24, 12, 'rgba(2,132,199,0.32)', '#38bdf8', 1.2);
-      ctx.fillStyle = '#bae6fd'; ctx.font = 'bold 11px sans-serif';
-      ctx.fillText('💼 暂存袋 ¥' + state.lastBankedPocketOnFinish + ' 已自动落袋！', W * 0.5, boxY + 16);
-      boxY += 30;
+    // V8 结算页 0.6s 动态星级进度条
+    let boxY = m.my + 112;
+    if (!state.endlessMode) {
+      const animP = easeOutCubic(Math.min(1, (state.resultAnimElapsed || 0.6) / 0.6));
+      const maxS = Math.max(starTargets[2], 1);
+      const fillRatio = Math.min(1, (Math.floor(state.salary) * animP) / maxS);
+      const barW = m.mw - 36;
+      const barX = m.mx + 18;
+      fillRoundRect(ctx, barX, boxY, barW, 10, 5, 'rgba(255,255,255,0.12)');
+      const sGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+      sGrad.addColorStop(0, '#38bdf8');
+      sGrad.addColorStop(0.65, '#4dff9e');
+      sGrad.addColorStop(1, '#facc15');
+      fillRoundRect(ctx, barX, boxY, Math.max(6, barW * fillRatio), 10, 5, sGrad);
+      starTargets.forEach(function (stVal, idx) {
+        const mxPos = barX + Math.min(1, stVal / maxS) * barW;
+        ctx.fillStyle = state.salary >= stVal ? '#fde047' : '#64748b';
+        ctx.fillRect(mxPos - 1, boxY - 2, 2, 14);
+        if (idx === 1) {
+          ctx.font = 'bold 9px sans-serif';
+          ctx.fillText('2★¥' + stVal, mxPos, boxY + 20);
+        }
+      });
+      boxY += 24;
     }
 
-    fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 70, 14, 'rgba(30,41,59,0.9)', '#fbbf24', 1.2);
-    if (state.funnyMoment) {
-      const thumbSize = 50;
-      const tx = m.mx + 22;
-      const ty = boxY + 10;
-      ctx.save();
-      roundRectPath(ctx, tx, ty, thumbSize, thumbSize, 8); ctx.clip();
-      drawCoverImage(ctx, assets[state.funnyMoment.bossAngryKey || 'boss_angry'] || assets.boss_angry, tx, ty, thumbSize, thumbSize);
-      ctx.restore();
-      ctx.save();
-      roundRectPath(ctx, tx + thumbSize + 4, ty, thumbSize, thumbSize, 8); ctx.clip();
-      drawCoverImage(ctx, assets.malou_panic, tx + thumbSize + 4, ty, thumbSize, thumbSize);
-      ctx.restore();
+    // 差值升星钩子提示条（未翻倍且未满 3 星时显示）
+    if (!state.endlessMode && !state.doubleSalaryUsed && state.stars < 3) {
+      const gap2 = Math.max(0, starTargets[1] - Math.floor(state.salary));
+      const dblSal = Math.floor(state.salary) * 2;
+      const dblStars = dblSal >= starTargets[2] ? 3 : (dblSal >= starTargets[1] ? 2 : 1);
+      const hookText = gap2 > 0
+        ? ('🔥 再摸 ¥' + gap2 + ' 即达标 2★！翻倍后 ¥' + dblSal + ' 直升 ' + dblStars + '★！')
+        : ('🔥 翻倍后 ¥' + dblSal + ' 直接冲刺 ' + dblStars + '★ 满星！');
+      fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 22, 11, 'rgba(153,27,27,0.88)', '#fca5a5', 1.1);
+      ctx.fillStyle = '#fef08a'; ctx.font = 'bold 10.5px sans-serif';
+      drawTextEllipsis(ctx, hookText, W * 0.5, boxY + 15, m.mw - 38);
+      boxY += 26;
+    }
 
-      const textX = tx + thumbSize * 2 + 12;
-      const textMaxW = m.mw - (textX - m.mx) - 20;
+    // 姓名 + 显眼 ✏️ 改名按钮（38px 高 + 四周 8px 容错大热区）
+    const nameW = Math.min(268, m.mw - 32);
+    fillRoundRect(ctx, W * 0.5 - nameW * 0.5, boxY, nameW, 38, 19, 'rgba(15,23,42,0.94)', '#4dff9e', 1.5);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 13px sans-serif';
+    drawTextEllipsis(ctx, '🏷️ ' + state.playerName + ' · ✏️ 点此改名', W * 0.5, boxY + 23.5, nameW - 18);
+    addHit('openNameModal', W * 0.5 - nameW * 0.5 - 8, boxY - 8, nameW + 16, 38 + 16);
+    boxY += 42;
+
+    // 动态追赶型 NPC 差值提示
+    const nextRival = typeof storage.getNextRival === 'function' ? storage.getNextRival(state.salary) : null;
+    const rivalLine = nextRival
+      ? ('📈 动态榜：距超越「' + nextRival.name + '(¥' + nextRival.score + ')」仅差 ¥' + nextRival.gap)
+      : '🏆 已登顶本地摸鱼榜第一！';
+    ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 10.5px sans-serif';
+    drawTextEllipsis(ctx, rivalLine, W * 0.5, boxY + 10, m.mw - 28);
+    boxY += 16;
+
+    // 第 1 关首通礼包 / 今日挑战奖金 / 被抓搞笑特写
+    if (state.l1FirstClearGiftJustGranted) {
+      fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 48, 12, 'rgba(180,83,9,0.92)', '#fde047', 1.5);
+      if (assets.prop_gift_box && assets.prop_gift_box.ready) {
+        ctx.drawImage(assets.prop_gift_box.img, m.mx + 22, boxY + 6, 36, 36);
+      }
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 11px sans-serif';
-      drawTextEllipsis(ctx, '📸 ' + state.funnyMoment.clockStr + ' · ' + state.funnyMoment.bossName, textX, boxY + 26, textMaxW);
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif';
-      drawTextEllipsis(ctx, state.funnyMoment.quote, textX, boxY + 48, textMaxW);
-    } else {
+      ctx.fillStyle = '#fef08a'; ctx.font = 'bold 12px sans-serif';
+      drawTextEllipsis(ctx, '🎁 新人入职启动金 +¥300 已入账！', m.mx + 64, boxY + 20, m.mw - 86);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 10.5px sans-serif';
+      drawTextEllipsis(ctx, '点下方【🎒 装备库】立刻免费升防窥膜 Lv.1', m.mx + 64, boxY + 38, m.mw - 86);
+      boxY += 52;
+    } else if (state.challengeRewardJustGranted > 0) {
+      fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 36, 12, 'rgba(180,83,9,0.92)', '#fde047', 1.4);
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 13px sans-serif';
-      ctx.fillText('✨ 本局零被抓！完美隐身下班！', W * 0.5, boxY + 32);
-      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 11px sans-serif';
-      ctx.fillText('🔥 不服来战！晒出你的摸鱼工资条', W * 0.5, boxY + 52);
+      ctx.fillStyle = '#fef08a'; ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('🏆 今日挑战首通奖励 +¥' + state.challengeRewardJustGranted + ' 金币已入账！', W * 0.5, boxY + 22);
+      boxY += 40;
+    } else {
+      fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 54, 14, 'rgba(30,41,59,0.9)', '#fbbf24', 1.2);
+      if (state.funnyMoment) {
+        const thumbSize = 40;
+        const tx = m.mx + 22;
+        const ty = boxY + 7;
+        ctx.save();
+        roundRectPath(ctx, tx, ty, thumbSize, thumbSize, 8); ctx.clip();
+        drawCoverImage(ctx, assets[state.funnyMoment.bossAngryKey || 'boss_angry'] || assets.boss_angry, tx, ty, thumbSize, thumbSize);
+        ctx.restore();
+        ctx.save();
+        roundRectPath(ctx, tx + thumbSize + 4, ty, thumbSize, thumbSize, 8); ctx.clip();
+        drawCoverImage(ctx, assets.malou_panic, tx + thumbSize + 4, ty, thumbSize, thumbSize);
+        ctx.restore();
+
+        const textX = tx + thumbSize * 2 + 12;
+        const textMaxW = m.mw - (textX - m.mx) - 20;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fde68a'; ctx.font = 'bold 10.5px sans-serif';
+        drawTextEllipsis(ctx, '📸 ' + state.funnyMoment.clockStr + ' · ' + state.funnyMoment.bossName, textX, boxY + 20, textMaxW);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 10.5px sans-serif';
+        drawTextEllipsis(ctx, state.funnyMoment.quote, textX, boxY + 40, textMaxW);
+      } else {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 12px sans-serif';
+        ctx.fillText('✨ 本局零被抓！余额 🪙' + Math.floor(save.walletCoins || 0), W * 0.5, boxY + 23);
+        ctx.fillStyle = '#fde68a'; ctx.font = 'bold 10.5px sans-serif';
+        ctx.fillText('🔥 称号：' + (state.titleInfo ? state.titleInfo.title : '带薪摸鱼王'), W * 0.5, boxY + 42);
+      }
+      boxY += 58;
     }
 
-    // 2 个超大主按钮：下一关/再摸一班 + 看广告工资翻倍 ×2
-    const by = boxY + 82;
-    const hw = (m.mw - 36) * 0.5;
-    if (state.endlessMode) {
-      drawButton('startEndless', m.mx + 14, by, hw, 52, '🔥 再冲无尽', '#f59e0b', '#fef08a', null, 16);
-    } else if (state.won && state.levelIdx < LEVELS.length - 1) {
-      drawButton('nextLevel', m.mx + 14, by, hw, 52, '🚀 下一关', '#10b981', '#86efac', null, 16);
-    } else {
-      drawButton('restart', m.mx + 14, by, hw, 52, '🔄 再摸一班', '#10b981', '#86efac', null, 16);
+    if (lv.id === 1 && state.won && !state.endlessMode && !state.dailyChallengeActive) {
+      fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 30, 10, 'rgba(6,78,59,0.9)', '#4dff9e', 1.2);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 10.5px sans-serif';
+      drawTextEllipsis(ctx, '🔓 第2关已解锁：4大摸鱼区真人走位 · 12:00真午休 · 3位活人同事', W * 0.5, boxY + 19, m.mw - 38);
+      boxY += 34;
     }
+
+    // 底部按钮组贴底对齐，中间自动拉伸填入「🏅 本局摸鱼战绩明细」，消灭底部空白
+    const botPad = m.my + m.mh - 14;
+    const fy = botPad - 48;
+    const by = fy - 102;
+    const statY = boxY + 2;
+    const statH = by - statY - 8;
+    if (statH >= 40) {
+      fillRoundRect(ctx, m.mx + 14, statY, m.mw - 28, statH, 14, 'rgba(15,23,42,0.78)', 'rgba(56,189,248,0.38)', 1.1);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 10.5px sans-serif';
+      ctx.fillText('🏅 本局摸鱼战绩明细', W * 0.5, statY + 17);
+      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 11.5px sans-serif';
+      drawTextEllipsis(
+        ctx,
+        '🎬 极限装忙 ' + (state.clutchCount || 0) + '次 · 💬 聊天 ' + (state.npcChatCount || 0) + '次 · 🎁 彩蛋 ' + (state.eggClaimCount || 0) + '个',
+        W * 0.5,
+        statY + (statH >= 60 ? 36 : 33),
+        m.mw - 44
+      );
+      if (statH >= 60) {
+        ctx.fillStyle = '#fde68a'; ctx.font = 'bold 10.5px sans-serif';
+        drawTextEllipsis(
+          ctx,
+          '🪙 入账 +¥' + Math.floor(state.lastRunCoinsEarned || state.salary) + ' · 钱包 ¥' + Math.floor(save.walletCoins || 0) + ' · 倍率封顶 ' + (CONFIG.maxSalaryMult || 3.5).toFixed(1) + 'x',
+          W * 0.5,
+          statY + 53,
+          m.mw - 44
+        );
+      }
+    }
+
+    // 主按钮：看视频工资翻倍（全宽高亮钩子）+ 下一关/重玩
+    const dblSalBtn = Math.floor(state.salary) * 2;
+    const dblStarBtn = dblSalBtn >= starTargets[2] ? 3 : (dblSalBtn >= starTargets[1] ? 2 : 1);
     drawButton(
       state.doubleSalaryUsed ? null : 'doubleSalaryAd',
-      m.mx + 22 + hw, by, hw, 52,
-      state.doubleSalaryUsed ? '✅ 已翻倍 ×2' : '🎬 工资翻倍 ×2',
-      state.doubleSalaryUsed ? '#475569' : '#f59e0b',
+      m.mx + 14, by, m.mw - 28, 48,
+      state.doubleSalaryUsed ? '✅ 已翻倍 ×2' : ('🎬 看视频工资翻倍 → ¥' + dblSalBtn + '（直升 ' + dblStarBtn + '★）'),
+      state.doubleSalaryUsed ? '#475569' : '#d97706',
       state.doubleSalaryUsed ? '#94a3b8' : '#fef08a',
-      null, 15
+      null, 14
     );
 
-    // 1 个中等次按钮：晒摸鱼工资条
-    drawButton('sharePoster', m.mx + 14, by + 60, m.mw - 28, 40, '📤 晒摸鱼工资条 · 不服来战', '#0284c7', '#7dd3fc', null, 14);
+    const hw = (m.mw - 36) * 0.5;
+    if (state.endlessMode) {
+      drawButton('startEndless', m.mx + 14, by + 54, hw, 40, '🔥 再冲无尽', '#10b981', '#86efac', null, 14);
+    } else if (state.won && state.levelIdx < LEVELS.length - 1) {
+      drawButton('nextLevel', m.mx + 14, by + 54, hw, 40, '🚀 下一关', '#10b981', '#86efac', null, 14);
+    } else {
+      drawButton('restart', m.mx + 14, by + 54, hw, 40, '🔄 重玩冲星', '#10b981', '#86efac', null, 14);
+    }
+    drawButton('sharePoster', m.mx + 22 + hw, by + 54, hw, 40, '📤 晒工资条', '#0284c7', '#7dd3fc', null, 14);
 
     // 底部一行 4 个小图标按钮：装备库 / 排行榜 / 改名 / 返回大厅
-    const fy = by + 108;
+    const gearUpgradable = typeof storage.hasUpgradableGear === 'function' && storage.hasUpgradableGear();
     const iconGap = 8;
     const iw = (m.mw - 28 - iconGap * 3) / 4;
     const footIcons = [
-      { id: 'openGear', ico: '🎒', label: '装备库' },
-      { id: 'openRank', ico: '🏆', label: '排行榜' },
-      { id: 'openNameModal', ico: '✏️', label: '改名' },
-      { id: 'toMenu', ico: '🏠', label: '大厅' }
+      { id: 'openGear', ico: '🎒', label: '装备库', badge: gearUpgradable ? '可升级!' : '' },
+      { id: 'openRank', ico: '🏆', label: '排行榜', badge: '' },
+      { id: 'openNameModal', ico: '✏️', label: '改名', badge: '' },
+      { id: 'toMenu', ico: '🏠', label: '大厅', badge: '' }
     ];
     footIcons.forEach(function (item, idx) {
       const ix = m.mx + 14 + idx * (iw + iconGap);
@@ -1825,6 +2287,12 @@ function createRenderer(canvas, layout, wxApi) {
       ctx.font = '16px sans-serif'; ctx.fillText(item.ico, ix + iw * 0.5, fy + 22);
       ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 10px sans-serif';
       ctx.fillText(item.label, ix + iw * 0.5, fy + 40);
+      if (item.badge) {
+        const bBob = Math.sin(state.totalTime * 6) * 2;
+        fillRoundRect(ctx, ix + iw - 42, fy - 7 + bBob, 44, 15, 7.5, '#dc2626', '#fde047', 1.1);
+        ctx.fillStyle = '#fef08a'; ctx.font = 'bold 8.5px sans-serif';
+        ctx.fillText(item.badge, ix + iw - 20, fy + 3.5 + bBob);
+      }
       addHit(item.id, ix, fy, iw, 48);
     });
   }
@@ -1842,28 +2310,38 @@ function createRenderer(canvas, layout, wxApi) {
     ctx.fillText('✏️输入', m.mx + 14 + inputW - 10, boxY + 30);
     addHit('editName', m.mx + 14, boxY, inputW, 50);
 
-    drawButton('rollRandomName', m.mx + 24 + inputW, boxY, diceW, 50, '🎲 换一个', '#d97706', '#fde68a', null, 13);
+    drawButton('rollRandomName', m.mx + 24 + inputW, boxY, diceW, 50, '🎲 换一批', '#d97706', '#fde68a', null, 13);
+
+    // 3 个爆笑随机花名一键点选
+    const presets = state.namePresets || [];
+    if (presets.length > 0) {
+      const pw = (m.mw - 44) / 3;
+      presets.forEach(function (pname, idx) {
+        const px = m.mx + 14 + idx * (pw + 8);
+        drawButton('pickPresetName', px, boxY + 60, pw, 30, pname, '#1e293b', '#38bdf8', pname, 11.5);
+      });
+    }
 
     if (state.nameErrorTip) {
       ctx.textAlign = 'center'; ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 12px sans-serif';
-      ctx.fillText('⚠️ ' + state.nameErrorTip, W * 0.5, boxY + 74);
+      ctx.fillText('⚠️ ' + state.nameErrorTip, W * 0.5, boxY + 108);
     } else {
       ctx.textAlign = 'center'; ctx.fillStyle = '#94a3b8'; ctx.font = '11px sans-serif';
-      ctx.fillText('点击左侧输入框可自定义名字，或点右侧🎲随机生成', W * 0.5, boxY + 74);
+      ctx.fillText('点击上方推荐花名一键选用，或点击输入框自定义', W * 0.5, boxY + 108);
     }
 
-    drawButton('confirmNameModal', m.mx + 24, boxY + 102, m.mw - 48, 52, '✅ 确定起名并继续', '#10b981', '#86efac', null, 16);
+    drawButton('confirmNameModal', m.mx + 24, boxY + 124, m.mw - 48, 50, '✅ 确定起名并继续', '#10b981', '#86efac', null, 16);
     if (state.nameModalReturnPhase !== 'RESULT') {
-      drawButton('closeNameModal', m.mx + 24, boxY + 168, m.mw - 48, 42, '取消', '#334155', '#64748b', null, 14);
+      drawButton('closeNameModal', m.mx + 24, boxY + 184, m.mw - 48, 40, '取消', '#334155', '#64748b', null, 14);
     }
   }
 
-  function drawModalFrame(W, H, title, sub) {
+  function drawModalFrame(W, H, title, sub, opts) {
     ctx.fillStyle = 'rgba(7,10,18,0.74)';
     ctx.fillRect(0, 0, W, H);
-    const maxH = H - layout.safeTop - layout.safeBottom - 36;
+    const maxH = H - layout.safeTop - layout.safeBottom - (opts && opts.fullHeight ? 28 : 36);
     const mw = W - 26;
-    const mh = Math.min(maxH, 540);
+    const mh = (opts && opts.fullHeight) ? maxH : Math.min(maxH, 540);
     const mx = 13;
     const my = layout.safeTop + (H - layout.safeTop - layout.safeBottom - mh) * 0.5;
     fillRoundRect(ctx, mx, my, mw, mh, 22, 'rgba(15,23,42,0.96)', 'rgba(255,255,255,0.2)', 1.5);
@@ -1931,70 +2409,215 @@ function createRenderer(canvas, layout, wxApi) {
     drawButton('closeModal', m.mx + 16, m.my + m.mh - 52, m.mw - 32, 40, '返回', '#334155');
   }
 
-  function drawDailyModal(storage, W, H) {
+  function drawDailyModal(state, storage, W, H) {
+    const tab = state.dailyTab || 'tasks';
     const daily = storage.getDailyTasks();
-    const m = drawModalFrame(W, H, '📋 每日摸鱼任务（' + daily.date + '）', '完成后解锁「今日限定打工人」称号 · 荣誉徽章 ×' + daily.badgeProgress);
-    daily.tasks.forEach(function (t, i) {
-      const y = m.my + 76 + i * 102;
-      fillRoundRect(ctx, m.mx + 14, y, m.mw - 28, 88, 14, t.done ? 'rgba(16,185,129,0.18)' : 'rgba(30,41,59,0.9)', t.done ? '#4dff9e' : 'rgba(255,255,255,0.14)', 1.4);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = t.done ? '#4dff9e' : '#fff'; ctx.font = 'bold 14px sans-serif';
-      drawTextEllipsis(ctx, (t.done ? '✅ ' : '🎯 ') + t.label, m.mx + 26, y + 30, m.mw - 52);
-      const pct = Math.min(1, t.cur / Math.max(1, t.target));
-      fillRoundRect(ctx, m.mx + 26, y + 48, m.mw - 120, 10, 5, 'rgba(255,255,255,0.12)');
-      fillRoundRect(ctx, m.mx + 26, y + 48, Math.max(6, (m.mw - 120) * pct), 10, 5, t.done ? '#4dff9e' : '#38bdf8');
-      ctx.textAlign = 'right'; ctx.fillStyle = '#fde68a'; ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(t.cur + '/' + t.target, m.mx + m.mw - 26, y + 57);
+    const checkin = typeof storage.getCheckinState === 'function' ? storage.getCheckinState() : { count: 0, canClaim: false, rewards: [] };
+    const chInfo = typeof storage.getTodayChallenge === 'function' ? storage.getTodayChallenge() : { challenge: null, clearedToday: false };
+    const m = drawModalFrame(W, H, '📅 每日上班福利 & 挑战', '任务 · 7日签到（第7天送西装吗喽）· 今日挑战', { fullHeight: true });
+
+    // 顶部 3 页签
+    const tabGap = 6;
+    const tabW = (m.mw - 28 - tabGap * 2) / 3;
+    const tabY = m.my + 66;
+    const tabs = [
+      { id: 'tasks', label: '📋 每日任务', dot: !daily.allDone },
+      { id: 'checkin', label: '📅 7日签到', dot: !!checkin.canClaim },
+      { id: 'challenge', label: '🔥 今日挑战', dot: !chInfo.clearedToday }
+    ];
+    tabs.forEach(function (tb, idx) {
+      const tx = m.mx + 14 + idx * (tabW + tabGap);
+      const act = tab === tb.id;
+      drawButton('setDailyTab', tx, tabY, tabW, 34, tb.label, act ? '#059669' : '#1e293b', act ? '#86efac' : '#475569', tb.id, 11.5);
+      if (tb.dot) {
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(tx + tabW - 7, tabY + 7, 4, 0, Math.PI * 2); ctx.fill();
+      }
     });
+
+    const bodyY = tabY + 44;
+    if (tab === 'tasks') {
+      daily.tasks.forEach(function (t, i) {
+        const y = bodyY + i * 96;
+        fillRoundRect(ctx, m.mx + 14, y, m.mw - 28, 84, 14, t.done ? 'rgba(16,185,129,0.18)' : 'rgba(30,41,59,0.9)', t.done ? '#4dff9e' : 'rgba(255,255,255,0.14)', 1.4);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = t.done ? '#4dff9e' : '#fff'; ctx.font = 'bold 13.5px sans-serif';
+        drawTextEllipsis(ctx, (t.done ? '✅ ' : '🎯 ') + t.label, m.mx + 26, y + 28, m.mw - 52);
+        const pct = Math.min(1, t.cur / Math.max(1, t.target));
+        fillRoundRect(ctx, m.mx + 26, y + 46, m.mw - 120, 10, 5, 'rgba(255,255,255,0.12)');
+        fillRoundRect(ctx, m.mx + 26, y + 46, Math.max(6, (m.mw - 120) * pct), 10, 5, t.done ? '#4dff9e' : '#38bdf8');
+        ctx.textAlign = 'right'; ctx.fillStyle = '#fde68a'; ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(t.cur + '/' + t.target, m.mx + m.mw - 26, y + 55);
+      });
+    } else if (tab === 'checkin') {
+      const gap = 8;
+      const cw4 = (m.mw - 28 - gap * 3) / 4;
+      const row1 = checkin.rewards.slice(0, 4);
+      row1.forEach(function (r, idx) {
+        const rx = m.mx + 14 + idx * (cw4 + gap);
+        const bg = r.claimed ? 'rgba(16,185,129,0.22)' : (r.isNext ? 'rgba(217,119,6,0.34)' : 'rgba(30,41,59,0.88)');
+        const bd = r.claimed ? '#4dff9e' : (r.isNext ? '#fde047' : 'rgba(255,255,255,0.16)');
+        fillRoundRect(ctx, rx, bodyY, cw4, 92, 12, bg, bd, r.isNext ? 2 : 1.2);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('第' + r.day + '天', rx + cw4 * 0.5, bodyY + 18);
+        ctx.font = '24px sans-serif'; ctx.fillText(r.ico, rx + cw4 * 0.5, bodyY + 50);
+        ctx.fillStyle = r.claimed ? '#4dff9e' : '#fef08a'; ctx.font = 'bold 10.5px sans-serif';
+        drawTextEllipsis(ctx, r.claimed ? '✅已领' : r.shortLabel, rx + cw4 * 0.5, bodyY + 76, cw4 - 8);
+      });
+      const row2Y = bodyY + 102;
+      const r5 = checkin.rewards[4];
+      const r6 = checkin.rewards[5];
+      const r7 = checkin.rewards[6];
+      [r5, r6].forEach(function (r, idx) {
+        if (!r) return;
+        const rx = m.mx + 14 + idx * (cw4 + gap);
+        const bg = r.claimed ? 'rgba(16,185,129,0.22)' : (r.isNext ? 'rgba(217,119,6,0.34)' : 'rgba(30,41,59,0.88)');
+        const bd = r.claimed ? '#4dff9e' : (r.isNext ? '#fde047' : 'rgba(255,255,255,0.16)');
+        fillRoundRect(ctx, rx, row2Y, cw4, 96, 12, bg, bd, r.isNext ? 2 : 1.2);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('第' + r.day + '天', rx + cw4 * 0.5, row2Y + 18);
+        ctx.font = '24px sans-serif'; ctx.fillText(r.ico, rx + cw4 * 0.5, row2Y + 52);
+        ctx.fillStyle = r.claimed ? '#4dff9e' : '#fef08a'; ctx.font = 'bold 10.5px sans-serif';
+        drawTextEllipsis(ctx, r.claimed ? '✅已领' : r.shortLabel, rx + cw4 * 0.5, row2Y + 78, cw4 - 8);
+      });
+      if (r7) {
+        const rx = m.mx + 14 + 2 * (cw4 + gap);
+        const rw = cw4 * 2 + gap;
+        const bg = r7.claimed ? 'rgba(16,185,129,0.25)' : (r7.isNext ? 'rgba(217,119,6,0.45)' : 'rgba(120,53,15,0.55)');
+        const bd = r7.claimed ? '#4dff9e' : '#fde047';
+        fillRoundRect(ctx, rx, row2Y, rw, 96, 12, bg, bd, 1.8);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047'; ctx.font = 'bold 11px sans-serif';
+        ctx.fillText('⭐ 第 7 天大奖', rx + rw * 0.5, row2Y + 20);
+        ctx.font = '26px sans-serif'; ctx.fillText(r7.ico, rx + rw * 0.5, row2Y + 54);
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11.5px sans-serif';
+        drawTextEllipsis(ctx, r7.claimed ? '✅ 西装吗喽已永久解锁' : '免费送「西装吗喽」皮肤', rx + rw * 0.5, row2Y + 80, rw - 12);
+      }
+      const ctaY = row2Y + 114;
+      drawButton(
+        checkin.canClaim ? 'claimCheckin' : null,
+        m.mx + 20, ctaY, m.mw - 40, 48,
+        checkin.canClaim ? '🎁 立即打卡领今日奖励！' : (checkin.count >= 7 ? '🎉 7天打卡已全部圆满完成' : '✅ 今日已打卡，明天继续！'),
+        checkin.canClaim ? '#d97706' : '#334155',
+        checkin.canClaim ? '#fef08a' : '#64748b',
+        null, 15
+      );
+    } else {
+      const ch = chInfo.challenge;
+      if (ch) {
+        fillRoundRect(ctx, m.mx + 14, bodyY, m.mw - 28, 174, 16, 'rgba(30,41,59,0.94)', '#f59e0b', 1.8);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047'; ctx.font = 'bold 17px sans-serif';
+        drawTextEllipsis(ctx, '🔥 ' + ch.title, W * 0.5, bodyY + 34, m.mw - 48);
+        ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 12.5px sans-serif';
+        drawWrappedText(ctx, ch.desc, W * 0.5, bodyY + 76, m.mw - 60, 18, 2);
+        fillRoundRect(ctx, m.mx + 34, bodyY + 114, m.mw - 68, 38, 12, 'rgba(6,78,59,0.85)', '#4dff9e', 1.2);
+        ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 12.5px sans-serif';
+        ctx.fillText(chInfo.clearedToday ? '✅ 今日挑战首通奖励 +¥400 已领' : '🎁 今日首次通关额外奖励 +¥400 金币', W * 0.5, bodyY + 137);
+
+        drawButton('startDailyChallenge', m.mx + 20, bodyY + 190, m.mw - 40, 50, '🚀 立即接受今日挑战！', '#dc2626', '#fef08a', null, 15);
+      }
+    }
     drawButton('closeModal', m.mx + 16, m.my + m.mh - 54, m.mw - 32, 42, '返回大厅', '#334155');
   }
 
-  function drawWardrobeModal(storage, W, H) {
+  function drawWardrobeModal(state, storage, W, H) {
+    const tab = state.wardrobeTab || 'skins';
     const skins = storage.getSkinsState();
     const titles = storage.getTitleWall();
+    const codex = typeof storage.getSlackCodexState === 'function' ? storage.getSlackCodexState() : { count: 0, total: 18, bonusPct: 0, items: [] };
     const unlockedCount = titles.filter(function (t) { return t.unlocked; }).length;
     const m = drawModalFrame(
       W, H,
-      '👔 皮肤柜 & 称号收集墙',
-      IAP_CONFIG.ENABLED ? '穿戴皮肤与展示称号' : '限定皮肤支持看激励视频免费试用 1 局 · 已解锁称号 ' + unlockedCount + '/' + titles.length
+      '👑 皮肤 · 称号 · 职场图鉴',
+      '皮肤免费试用/第7天永久送 · 图鉴加成 +' + codex.bonusPct + '% 全局工资',
+      { fullHeight: true }
     );
 
+    const tabGap = 6;
+    const tabW = (m.mw - 28 - tabGap * 2) / 3;
+    const tabY = m.my + 66;
+    const tabs = [
+      { id: 'skins', label: '👔 皮肤柜' },
+      { id: 'titles', label: '🏅 称号(' + unlockedCount + ')' },
+      { id: 'codex', label: '📖 图鉴(' + codex.count + '/18)' }
+    ];
+    tabs.forEach(function (tb, idx) {
+      const tx = m.mx + 14 + idx * (tabW + tabGap);
+      const act = tab === tb.id;
+      drawButton('setWardrobeTab', tx, tabY, tabW, 34, tb.label, act ? '#d97706' : '#1e293b', act ? '#fde047' : '#475569', tb.id, 11.5);
+    });
+
+    const bodyY = tabY + 44;
     const colW = (m.mw - 36) * 0.5;
-    skins.forEach(function (sk, i) {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const x = m.mx + 14 + col * (colW + 8);
-      const y = m.my + 68 + row * 72;
-      fillRoundRect(ctx, x, y, colW, 64, 12, sk.equipped ? 'rgba(16,185,129,0.24)' : 'rgba(30,41,59,0.9)', sk.equipped ? '#4dff9e' : 'rgba(255,255,255,0.14)', 1.3);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif';
-      drawTextEllipsis(ctx, sk.ico + ' ' + sk.name, x + 8, y + 22, colW - 16);
-      const btnText = sk.equipped ? '✅ 使用中' : (sk.owned ? '穿戴' : '🎬 试用1局');
-      const btnBg = sk.equipped ? '#059669' : (sk.owned ? '#2563eb' : '#d97706');
-      drawButton(sk.owned ? 'equipSkin' : 'trySkinAd', x + 8, y + 32, colW - 16, 26, btnText, btnBg, null, sk.id, 11);
-    });
+    if (tab === 'skins') {
+      skins.forEach(function (sk, i) {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const x = m.mx + 14 + col * (colW + 8);
+        const y = bodyY + row * 102;
+        fillRoundRect(ctx, x, y, colW, 92, 12, sk.equipped ? 'rgba(16,185,129,0.24)' : 'rgba(30,41,59,0.9)', sk.equipped ? '#4dff9e' : 'rgba(255,255,255,0.14)', 1.3);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif';
+        drawTextEllipsis(ctx, sk.ico + ' ' + sk.name, x + 10, y + 24, colW - 20);
+        ctx.fillStyle = '#94a3b8'; ctx.font = '10px sans-serif';
+        drawTextEllipsis(ctx, sk.desc, x + 10, y + 44, colW - 20);
+        const btnText = sk.equipped ? '✅ 使用中' : (sk.owned ? '穿戴' : '🎬 试用1局');
+        const btnBg = sk.equipped ? '#059669' : (sk.owned ? '#2563eb' : '#d97706');
+        drawButton(sk.owned ? 'equipSkin' : 'trySkinAd', x + 10, y + 54, colW - 20, 28, btnText, btnBg, null, sk.id, 11);
+      });
+    } else if (tab === 'titles') {
+      titles.forEach(function (t, i) {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const x = m.mx + 14 + col * (colW + 8);
+        const y = bodyY + row * 48;
+        if (y + 42 > m.my + m.mh - 56) return;
+        fillRoundRect(
+          ctx, x, y, colW, 42, 10,
+          t.selected ? 'rgba(245,158,11,0.3)' : (t.unlocked ? 'rgba(30,41,59,0.9)' : 'rgba(15,23,42,0.5)'),
+          t.selected ? '#fbbf24' : (t.unlocked ? '#64748b' : '#334155'), 1.1
+        );
+        ctx.textAlign = 'left';
+        ctx.fillStyle = t.unlocked ? '#fff' : '#64748b';
+        ctx.font = 'bold 11.5px sans-serif';
+        drawTextEllipsis(ctx, (t.unlocked ? (t.selected ? '⭐ ' : '🏅 ') : '🔒 ') + t.name, x + 10, y + 18, colW - 20);
+        ctx.fillStyle = '#94a3b8'; ctx.font = '9.5px sans-serif';
+        drawTextEllipsis(ctx, t.desc, x + 10, y + 34, colW - 20);
+        if (t.unlocked) addHit('selectTitle', x, y, colW, 42, t.id);
+      });
+    } else {
+      fillRoundRect(ctx, m.mx + 14, bodyY, m.mw - 28, 34, 12, 'rgba(15,23,42,0.9)', '#fde047', 1.2);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 11px sans-serif';
+      drawTextEllipsis(ctx, '已收集 ' + codex.count + '/18 · 全局工资 +' + codex.bonusPct + '%（6/12/18档分别+5%/10%/15%）', W * 0.5, bodyY + 21, m.mw - 42);
 
-    const wallY = m.my + 220;
-    ctx.textAlign = 'left'; ctx.fillStyle = '#fde68a'; ctx.font = 'bold 12px sans-serif';
-    ctx.fillText('🏅 职场称号收集墙（点击已解锁称号可设为展示）：', m.mx + 16, wallY);
-
-    titles.forEach(function (t, i) {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const x = m.mx + 14 + col * (colW + 8);
-      const y = wallY + 10 + row * 38;
-      if (y + 34 > m.my + m.mh - 56) return;
-      fillRoundRect(
-        ctx, x, y, colW, 32, 8,
-        t.selected ? 'rgba(245,158,11,0.3)' : (t.unlocked ? 'rgba(30,41,59,0.9)' : 'rgba(15,23,42,0.5)'),
-        t.selected ? '#fbbf24' : (t.unlocked ? '#64748b' : '#334155'), 1
-      );
-      ctx.textAlign = 'left';
-      ctx.fillStyle = t.unlocked ? '#fff' : '#64748b';
-      ctx.font = 'bold 11px sans-serif';
-      drawTextEllipsis(ctx, (t.unlocked ? (t.selected ? '⭐ ' : '🏅 ') : '🔒 ') + t.name, x + 8, y + 20, colW - 16);
-      if (t.unlocked) addHit('selectTitle', x, y, colW, 32, t.id);
-    });
+      const gap = 6;
+      const cw3 = (m.mw - 28 - gap * 2) / 3;
+      const gridTop = bodyY + 42;
+      const availH = (m.my + m.mh - 56) - gridTop;
+      const cellH = Math.max(40, Math.min(56, Math.floor((availH - gap * 5) / 6)));
+      codex.items.forEach(function (c, i) {
+        const col = i % 3;
+        const row = Math.floor(i / 3);
+        const x = m.mx + 14 + col * (cw3 + gap);
+        const y = gridTop + row * (cellH + gap);
+        fillRoundRect(
+          ctx, x, y, cw3, cellH, 9,
+          c.unlocked ? 'rgba(16,185,129,0.20)' : 'rgba(15,23,42,0.65)',
+          c.unlocked ? '#4dff9e' : '#334155', 1.1
+        );
+        ctx.textAlign = 'center';
+        ctx.fillStyle = c.unlocked ? '#fff' : '#64748b';
+        ctx.font = 'bold 11px sans-serif';
+        drawTextEllipsis(ctx, (c.unlocked ? c.ico : '🔒') + ' ' + c.name, x + cw3 * 0.5, y + cellH * 0.44, cw3 - 8);
+        ctx.fillStyle = c.unlocked ? '#a7f3d0' : '#475569';
+        ctx.font = '9px sans-serif';
+        drawTextEllipsis(ctx, c.desc, x + cw3 * 0.5, y + cellH * 0.80, cw3 - 8);
+      });
+    }
 
     drawButton('closeModal', m.mx + 16, m.my + m.mh - 52, m.mw - 32, 40, '返回大厅', '#334155');
   }
@@ -2197,7 +2820,7 @@ function createRenderer(canvas, layout, wxApi) {
     drawFloatTips(state, W, H);
 
     if (state.phase === 'PLAYING' || state.phase === 'CATCH_FREEZE' || state.phase === 'REVIVE_PROMPT' || state.phase === 'NPC_CHAT' || state.phase === 'LUNCH_CHOICE') {
-      drawInGameHUD(state, lv, W, H, playH, stageTop);
+      drawInGameHUD(state, storage, lv, W, H, playH, stageTop);
     }
 
     if (state.phase === 'MENU') {
@@ -2221,9 +2844,9 @@ function createRenderer(canvas, layout, wxApi) {
     } else if (state.phase === 'GEAR') {
       drawGearModal(state, storage, W, H);
     } else if (state.phase === 'DAILY') {
-      drawDailyModal(storage, W, H);
+      drawDailyModal(state, storage, W, H);
     } else if (state.phase === 'WARDROBE') {
-      drawWardrobeModal(storage, W, H);
+      drawWardrobeModal(state, storage, W, H);
     } else if (state.phase === 'LEVELS') {
       drawLevelsModal(state, storage, W, H);
     } else if (state.phase === 'RANK') {
@@ -2242,6 +2865,66 @@ function createRenderer(canvas, layout, wxApi) {
 
     if (state.mockAd && state.mockAd.active) {
       drawMockAdOverlay(state.mockAd, W, H);
+    }
+
+    // V8 全局动效覆盖层：奖池礼花 & 顶部图鉴解锁滑入扫光 Toast
+    if (state.rewardBurst && state.rewardBurst.particles) {
+      const rb = state.rewardBurst;
+      const alpha = Math.max(0, 1 - rb.elapsed / Math.max(0.1, rb.dur));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      rb.particles.forEach(function (p) {
+        ctx.save();
+        ctx.translate(p.x * W, p.y * H);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size * 0.5, -p.size * 0.35, p.size, p.size * 0.7);
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+
+    if (state.codexToast && state.codexToast.entry) {
+      const ct = state.codexToast;
+      const el = ct.elapsed || 0;
+      const dur = ct.dur || 2.8;
+      const targetY = layout.safeTop + 6;
+      let ty = targetY;
+      if (el < 0.35) {
+        ty = -54 + (targetY - (-54)) * easeOutBack(el / 0.35);
+      } else if (el > dur - 0.40) {
+        ty = targetY + (-54 - targetY) * easeInCubic((el - (dur - 0.40)) / 0.40);
+      }
+      const tw = Math.min(312, W - 28);
+      const tx = (W - tw) * 0.5;
+      const th = 44;
+      ctx.save();
+      fillRoundRect(ctx, tx, ty, tw, th, 22, 'rgba(15, 23, 42, 0.94)', '#facc15', 1.8);
+      if (el >= 0.40 && el <= 1.10) {
+        const sp = (el - 0.40) / 0.70;
+        const sx = tx - 40 + (tw + 80) * sp;
+        ctx.save();
+        roundRectPath(ctx, tx, ty, tw, th, 22);
+        ctx.clip();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.beginPath();
+        ctx.moveTo(sx, ty);
+        ctx.lineTo(sx + 24, ty);
+        ctx.lineTo(sx + 8, ty + th);
+        ctx.lineTo(sx - 16, ty + th);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      if (assets.prop_codex_badge && assets.prop_codex_badge.ready) {
+        ctx.drawImage(assets.prop_codex_badge.img, tx + 10, ty + 7, 30, 30);
+      }
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fde047'; ctx.font = 'bold 12px sans-serif';
+      drawTextEllipsis(ctx, '📖 解锁图鉴：' + ct.entry.ico + ' ' + ct.entry.name, tx + 46, ty + 20, tw - 56);
+      ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 10px sans-serif';
+      drawTextEllipsis(ctx, '已收集 ' + ct.count + '/' + ct.total + ' · 全局摸鱼工资 +' + ct.bonusPct + '%', tx + 46, ty + 35, tw - 56);
+      ctx.restore();
     }
 
     ctx.restore();

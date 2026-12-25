@@ -2,7 +2,8 @@
 
 const {
   UPGRADES, GEAR_UPGRADES, CONSUMABLES, NPC_LEADERBOARD, LEVELS,
-  IAP_CONFIG, SKINS, TITLES, DAILY_TASKS_CONFIG
+  IAP_CONFIG, SKINS, TITLES, DAILY_TASKS_CONFIG,
+  CHECKIN_REWARDS, DAILY_CHALLENGES, SLACK_CODEX
 } = require('./config');
 
 const STORAGE_KEY = 'moyu_wx_save_v1';
@@ -80,6 +81,14 @@ function createDefaultSave(todayStr) {
       trialRunsLeft: 0
     },
 
+    // V8 高留存：首通礼包、7日签到、今日挑战、18种图鉴
+    l1FirstClearGiftClaimed: false,
+    checkinCount: 0,
+    lastCheckinDate: '',
+    lastChallengeClearDate: '',
+    slackCodex: [],
+    totalNpcChats: 0,
+
     // V2 无尽摸鱼狂飙战绩
     endlessBestWave: 0,
     endlessBestSalary: 0,
@@ -131,6 +140,12 @@ function createStorage(wxApi) {
     if (!Array.isArray(merged.skins.owned) || merged.skins.owned.indexOf('default') === -1) {
       merged.skins.owned = ['default'].concat(Array.isArray(merged.skins.owned) ? merged.skins.owned : []);
     }
+    if (!Array.isArray(merged.slackCodex)) merged.slackCodex = [];
+    if (typeof merged.l1FirstClearGiftClaimed !== 'boolean') merged.l1FirstClearGiftClaimed = false;
+    if (typeof merged.checkinCount !== 'number') merged.checkinCount = 0;
+    if (typeof merged.lastCheckinDate !== 'string') merged.lastCheckinDate = '';
+    if (typeof merged.lastChallengeClearDate !== 'string') merged.lastChallengeClearDate = '';
+    if (typeof merged.totalNpcChats !== 'number') merged.totalNpcChats = 0;
     if (!Array.isArray(merged.iap.ownedProducts)) merged.iap.ownedProducts = [];
     if (!Array.isArray(merged.analytics.activeDates)) merged.analytics.activeDates = [def.analytics.firstVisitDate];
     if (!Array.isArray(merged.analytics.recentRuns)) merged.analytics.recentRuns = [];
@@ -373,8 +388,139 @@ function createStorage(wxApi) {
   function addWalletCoins(amt) {
     const add = Math.max(0, Math.floor(amt || 0));
     data.walletCoins = (data.walletCoins || 0) + add;
+    if (typeof data.walletCoins === 'number') {
+      // keep existing
+    }
     save();
     return data.walletCoins;
+  }
+
+  function claimL1FirstClearGift() {
+    if (data.l1FirstClearGiftClaimed) return false;
+    data.l1FirstClearGiftClaimed = true;
+    data.walletCoins = (data.walletCoins || 0) + 300;
+    save();
+    return true;
+  }
+
+  function hasUpgradableGear() {
+    if ((data.walletCoins || 0) < 300) return false;
+    return GEAR_UPGRADES.some(function (g) {
+      const lv = (data.gearUpgrades && data.gearUpgrades[g.id]) || 0;
+      return lv === 0 && (data.walletCoins || 0) >= g.costs[0];
+    });
+  }
+
+  function getCheckinState(nowDate) {
+    const today = formatDateKey(nowDate);
+    const count = Math.max(0, Math.min(7, data.checkinCount || 0));
+    const todayClaimed = data.lastCheckinDate === today;
+    const canClaim = !todayClaimed && count < 7;
+    const rewards = CHECKIN_REWARDS.map(function (r) {
+      return {
+        day: r.day,
+        type: r.type,
+        id: r.id || '',
+        amount: r.amount || 0,
+        count: r.count || 0,
+        ico: r.ico,
+        label: r.label,
+        shortLabel: r.shortLabel,
+        claimed: r.day <= count,
+        isNext: canClaim && r.day === count + 1,
+        locked: r.day > count + (canClaim ? 1 : 0)
+      };
+    });
+    return { count: count, todayClaimed: todayClaimed, canClaim: canClaim, rewards: rewards };
+  }
+
+  function claimCheckin(nowDate) {
+    const today = formatDateKey(nowDate);
+    const count = Math.max(0, Math.min(7, data.checkinCount || 0));
+    if (data.lastCheckinDate === today || count >= 7) {
+      return { ok: false, reason: 'already_claimed' };
+    }
+    const reward = CHECKIN_REWARDS[count];
+    if (!reward) return { ok: false };
+    data.checkinCount = count + 1;
+    data.lastCheckinDate = today;
+
+    if (reward.type === 'coins') {
+      data.walletCoins = (data.walletCoins || 0) + reward.amount;
+    } else if (reward.type === 'consumable') {
+      data.consumables[reward.id] = ((data.consumables && data.consumables[reward.id]) || 0) + (reward.count || 1);
+      data.armedConsumables[reward.id] = true;
+    } else if (reward.type === 'title') {
+      unlockTitle(reward.id);
+    } else if (reward.type === 'skin') {
+      if (data.skins.owned.indexOf(reward.id) === -1) {
+        data.skins.owned.push(reward.id);
+      }
+      data.skins.equipped = reward.id;
+    }
+    save();
+    return { ok: true, reward: reward, count: data.checkinCount };
+  }
+
+  function getTodayChallenge(nowDate) {
+    const d = nowDate instanceof Date ? nowDate : new Date();
+    const today = formatDateKey(d);
+    const dow = d.getDay();
+    const ch = DAILY_CHALLENGES[dow] || DAILY_CHALLENGES[0];
+    return {
+      challenge: ch,
+      date: today,
+      clearedToday: data.lastChallengeClearDate === today
+    };
+  }
+
+  function recordChallengeClear(nowDate) {
+    const today = formatDateKey(nowDate);
+    if (data.lastChallengeClearDate === today) {
+      return { granted: false, coins: 0 };
+    }
+    const info = getTodayChallenge(nowDate);
+    const rewardCoins = (info.challenge && info.challenge.rewardCoins) || 400;
+    data.lastChallengeClearDate = today;
+    data.walletCoins = (data.walletCoins || 0) + rewardCoins;
+    save();
+    return { granted: true, coins: rewardCoins };
+  }
+
+  function unlockSlackCodex(codexId) {
+    const entry = SLACK_CODEX.find(function (c) { return c.id === codexId; });
+    if (!entry) return null;
+    if (data.slackCodex.indexOf(codexId) !== -1) return null;
+    data.slackCodex.push(codexId);
+    save();
+    return entry;
+  }
+
+  function getSlackCodexState() {
+    const unlockedIds = data.slackCodex || [];
+    const count = unlockedIds.length;
+    const bonusPct = count >= 18 ? 15 : (count >= 12 ? 10 : (count >= 6 ? 5 : 0));
+    return {
+      count: count,
+      total: SLACK_CODEX.length,
+      bonusPct: bonusPct,
+      bonusMult: 1 + bonusPct / 100,
+      items: SLACK_CODEX.map(function (c) {
+        return {
+          id: c.id,
+          ico: c.ico,
+          name: c.name,
+          desc: c.desc,
+          unlocked: unlockedIds.indexOf(c.id) !== -1
+        };
+      })
+    };
+  }
+
+  function incrementTotalNpcChats() {
+    data.totalNpcChats = (data.totalNpcChats || 0) + 1;
+    save();
+    return data.totalNpcChats;
   }
 
   function getGearState() {
@@ -615,8 +761,27 @@ function createStorage(wxApi) {
       (data.leaderboard || []).forEach(function (p) {
         rows.push({ name: p.name, tag: p.tag || '摸鱼达人', score: p.score, isPlayer: true });
       });
+      // 动态生成 2 名“只比你高一点”的追赶型 NPC 对手
+      const anchor = Math.max(data.bestSalary || 0, 120);
+      const dynamicRivals = [
+        { name: '同事阿强', tag: '动态追赶对手', score: Math.floor(anchor + 45), isPlayer: false },
+        { name: '卷王小李', tag: '动态追赶对手', score: Math.floor(anchor + 135), isPlayer: false }
+      ];
+      dynamicRivals.forEach(function (r) {
+        if (!rows.some(function (x) { return x.name === r.name; })) {
+          rows.push(r);
+        }
+      });
       rows.sort(function (a, b) { return b.score - a.score; });
       return rows;
+    },
+    getNextRival: function (currentSalary) {
+      const cur = Math.floor(currentSalary || 0);
+      const rows = this.getLeaderboard().filter(function (x) { return !x.isPlayer && x.score > cur; });
+      if (rows.length === 0) return null;
+      rows.sort(function (a, b) { return a.score - b.score; });
+      const r = rows[0];
+      return { name: r.name, score: r.score, gap: r.score - cur };
     },
 
     // V1 新增接口
@@ -634,6 +799,15 @@ function createStorage(wxApi) {
     syncWeChatCloudScore: syncWeChatCloudScore,
     recordSalary: recordSalary,
     addWalletCoins: addWalletCoins,
+    claimL1FirstClearGift: claimL1FirstClearGift,
+    hasUpgradableGear: hasUpgradableGear,
+    getCheckinState: getCheckinState,
+    claimCheckin: claimCheckin,
+    getTodayChallenge: getTodayChallenge,
+    recordChallengeClear: recordChallengeClear,
+    unlockSlackCodex: unlockSlackCodex,
+    getSlackCodexState: getSlackCodexState,
+    incrementTotalNpcChats: incrementTotalNpcChats,
     getGearState: getGearState,
     buyGearUpgrade: buyGearUpgrade,
     getConsumablesState: getConsumablesState,

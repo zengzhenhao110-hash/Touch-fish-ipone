@@ -61,7 +61,15 @@ const ASSET_PATHS = {
   npc_intern: 'assets/npc_intern.png',
   npc_hr_sister: 'assets/npc_hr_sister.png',
   char_badge_run: 'assets/char_badge_run.png',
-  prop_punch_clock: 'assets/prop_punch_clock.png'
+  prop_punch_clock: 'assets/prop_punch_clock.png',
+  prop_golden_keyboard: 'assets/prop_golden_keyboard.png',
+  prop_emperor_crown: 'assets/prop_emperor_crown.png',
+  prop_mood_angry_cloud: 'assets/prop_mood_angry_cloud.png',
+  prop_express_parcel: 'assets/prop_express_parcel.png',
+  prop_lunch_bento: 'assets/prop_lunch_bento.png',
+  prop_nap_zzz: 'assets/prop_nap_zzz.png',
+  prop_codex_badge: 'assets/prop_codex_badge.png',
+  prop_gift_box: 'assets/prop_gift_box.png'
 };
 
 // 广告总配置（统一收敛到 src/ad.js 调用）
@@ -95,10 +103,10 @@ const IAP_CONFIG = {
 const CONFIG = {
   maxCaughtStrikes: 3,       // 被抓 3 次结束（第 3 次可看激励视频复活 1 次）
   baseRoundSec: 65,          // 单局 45~75 秒高频节奏（09:00 -> 18:00）
-  deskRate: 15.0,            // 工位基础摸鱼收益 ¥/秒
-  colleagueRate: 18.0,       // 同事区收益 ¥/秒
-  pantryRate: 17.0,          // 茶水间听八卦收益 ¥/秒
-  restRate: 30.0,            // 休息区 2 倍收益（先进暂存袋，回工位落袋）
+  deskRate: 13.0,            // 工位基础摸鱼收益 ¥/秒
+  colleagueRate: 15.0,       // 同事区收益 ¥/秒
+  pantryRate: 14.0,          // 茶水间听八卦收益 ¥/秒
+  restRate: 25.0,            // 休息区 2 倍收益（先进暂存袋，回工位落袋）
   fishInterval: 0.45,
   banweiRiseBusy: 6.0,
   banweiDropSlack: 13.0,
@@ -140,6 +148,10 @@ const CONFIG = {
   npcChatLockSec: 0.6,       // 同事互动弹窗防误触锁
   universalEggInterval: [5.5, 7.5], // 全4区高频彩蛋刷新间隔
   zoneTransitionSec: 0.18,   // 切区横向丝滑转场时长
+  walkExitSec: 0.24,         // 模拟真人走过去：① 离场小跑时长
+  walkDoorSec: 0.18,         // 模拟真人走过去：② 走廊推镜过门时长
+  walkEnterSec: 0.24,        // 模拟真人走过去：③ 推门落位时长
+  maxSalaryMult: 3.5,        // 单帧摸鱼总倍率硬封顶
   lunchBreakSec: 6.5,        // 12:00-14:00 午休干饭自由期时长
   lunchProgress: 0.333,      // 触发 12:00 午休时间节点的进度
   offworkAnimSec: 2.6,       // 18:00 光速打卡下班演出时长
@@ -147,6 +159,13 @@ const CONFIG = {
   reverseBufferSec: 1.0,     // 操作反转 1 秒缓冲提示
   colleagueCoverCooldown: 16.0,
   tutorialDurationSec: 12.0, // 第 1 关新手引导
+  tutorialSafeWindowSec: 6.5,// 第 1 关开局 6.5s 安全窗口（老板背对慢走绝不回头）
+  emperorStreakCount: 3,     // 3 连极限装忙触发影帝时刻
+  emperorShowtimeSec: 5.0,   // 影帝时刻工资 ×2 时长
+  keyMashTarget: 8,          // 盯人期连点狂敲满 8 下表彰
+  keyMashSuspDrop: 6,        // 每敲一下降低 6% 怀疑值
+  keyMashRewardCash: 30,     // 敲满 8 下奖励 +¥30
+  keyMashBanweiDrop: 15,     // 敲满 8 下班味 -15%
   tutorialFreeCatches: 2,    // 第 1 关前 2 次被发现只口头吓唬不扣次数
   tutorialCyclesToHideBanner: 2,
   finalSprintProgress: 0.82, // 17:30 下班冲刺节点（收益 ×2 且老板高频回头）
@@ -492,7 +511,7 @@ const SCENE_LAYOUT = {
 // 10 大关卡（覆盖原有工位/老板室 + 10 大新职场场景轮换）
 const LEVELS = [
   {
-    id: 1, name: '周一淡淡的死感', zone0Name: '工位', duration: 26, target: 300, starTargets: [200, 300, 420],
+    id: 1, name: '周一淡淡的死感', zone0Name: '工位', duration: 28, target: 190, starTargets: [120, 190, 240],
     bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.08, warnTime: 1.15, stareTime: 1.85,
     eventInterval: [18, 24], fakeoutChance: 0.0, fakeoutLateChance: 0.08,
     zonesUnlocked: false, isTutorial: true, tutorialDuration: 12, tutorialFreeCatches: 2,
@@ -503,7 +522,7 @@ const LEVELS = [
     theme: { bgTop: '#172338', bgBot: '#24344d', wall: '#2c3d59', accent: '#60a5fa', weather: 'cloud' }
   },
   {
-    id: 2, name: '周二画饼大办公室', zone0Name: '老板室', duration: 52, target: 880, starTargets: [580, 880, 1280],
+    id: 2, name: '周二画饼大办公室', zone0Name: '老板室', duration: 52, target: 520, starTargets: [340, 520, 740],
     bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.12, warnTime: 1.08, stareTime: 2.50,
     eventInterval: [14, 19], fakeoutChance: 0.14, fakeoutLateChance: 0.15,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
@@ -514,7 +533,7 @@ const LEVELS = [
     theme: { bgTop: '#2e1d14', bgBot: '#43281b', wall: '#4e3224', accent: '#fb923c', weather: 'steam' }
   },
   {
-    id: 3, name: '神秘复印室奇遇', zone0Name: '复印室', duration: 54, target: 1050, starTargets: [700, 1050, 1520],
+    id: 3, name: '神秘复印室奇遇', zone0Name: '复印室', duration: 54, target: 650, starTargets: [420, 650, 920],
     bossKey: 'lin', bossName: '林总', bossSpeed: 1.20, warnTime: 0.96, stareTime: 2.30,
     eventInterval: [14, 19], fakeoutChance: 0.24, fakeoutLateChance: 0.24,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
@@ -525,7 +544,7 @@ const LEVELS = [
     theme: { bgTop: '#2a121b', bgBot: '#401826', wall: '#4a1f2e', accent: '#fb7185', weather: 'alert' }
   },
   {
-    id: 4, name: '员工食堂抢鸡腿', zone0Name: '食堂', duration: 56, target: 1200, starTargets: [820, 1200, 1740],
+    id: 4, name: '员工食堂抢鸡腿', zone0Name: '食堂', duration: 56, target: 720, starTargets: [460, 720, 1020],
     bossKey: 'hr', bossName: '考勤HR·陈主管', bossSpeed: 1.26, warnTime: 0.88, stareTime: 2.40,
     eventInterval: [13, 18], fakeoutChance: 0.22, fakeoutLateChance: 0.22,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
@@ -536,7 +555,7 @@ const LEVELS = [
     theme: { bgTop: '#2c1f10', bgBot: '#4a3216', wall: '#573b1a', accent: '#fbbf24', weather: 'neon' }
   },
   {
-    id: 5, name: '早高峰电梯博弈', zone0Name: '电梯间', duration: 58, target: 1380, starTargets: [950, 1380, 1980],
+    id: 5, name: '早高峰电梯博弈', zone0Name: '电梯间', duration: 58, target: 850, starTargets: [550, 850, 1200],
     bossKey: 'lin', bossName: '林总', bossSpeed: 1.32, warnTime: 0.82, stareTime: 2.40,
     eventInterval: [13, 18], fakeoutChance: 0.28, fakeoutLateChance: 0.28,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
@@ -547,7 +566,7 @@ const LEVELS = [
     theme: { bgTop: '#162238', bgBot: '#253859', wall: '#1e293b', accent: '#38bdf8', weather: 'cloud' }
   },
   {
-    id: 6, name: '户外露营团建场', zone0Name: '露营地', duration: 60, target: 1520, starTargets: [1040, 1520, 2180],
+    id: 6, name: '户外露营团建场', zone0Name: '露营地', duration: 60, target: 980, starTargets: [640, 980, 1380],
     bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.36, warnTime: 0.78, stareTime: 2.55,
     eventInterval: [13, 18], fakeoutChance: 0.26, fakeoutLateChance: 0.26,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
@@ -558,7 +577,7 @@ const LEVELS = [
     theme: { bgTop: '#143326', bgBot: '#1e4d3a', wall: '#1f513d', accent: '#4ade80', weather: 'sunset' }
   },
   {
-    id: 7, name: '出差高铁过隧道', zone0Name: '高铁车厢', duration: 62, target: 1720, starTargets: [1180, 1720, 2460],
+    id: 7, name: '出差高铁过隧道', zone0Name: '高铁车厢', duration: 62, target: 1120, starTargets: [740, 1120, 1580],
     bossKey: 'laozhou', bossName: '技术总监老周', bossSpeed: 1.42, warnTime: 0.72, stareTime: 2.50,
     eventInterval: [12, 17], fakeoutChance: 0.28, fakeoutLateChance: 0.28,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
@@ -569,7 +588,7 @@ const LEVELS = [
     theme: { bgTop: '#172554', bgBot: '#1e3a8a', wall: '#1e293b', accent: '#60a5fa', weather: 'storm' }
   },
   {
-    id: 8, name: '公司带货直播间', zone0Name: '直播间', duration: 64, target: 1920, starTargets: [1320, 1920, 2750],
+    id: 8, name: '公司带货直播间', zone0Name: '直播间', duration: 64, target: 1280, starTargets: [850, 1280, 1800],
     bossKey: 'hr', bossName: '考勤HR·陈主管', bossSpeed: 1.48, warnTime: 0.66, stareTime: 2.55,
     eventInterval: [12, 17], fakeoutChance: 0.30, fakeoutLateChance: 0.30,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
@@ -580,7 +599,7 @@ const LEVELS = [
     theme: { bgTop: '#2e1065', bgBot: '#4c1d95', wall: '#3b0764', accent: '#e879f9', weather: 'neon' }
   },
   {
-    id: 9, name: '居家远程防查岗', zone0Name: '居家书房', duration: 65, target: 2150, starTargets: [1480, 2150, 3050],
+    id: 9, name: '居家远程防查岗', zone0Name: '居家书房', duration: 65, target: 1450, starTargets: [960, 1450, 2040],
     bossKey: 'laozhou', bossName: '技术总监老周', bossSpeed: 1.52, warnTime: 0.62, stareTime: 2.60,
     eventInterval: [12, 17], fakeoutChance: 0.32, fakeoutLateChance: 0.32,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
@@ -591,7 +610,7 @@ const LEVELS = [
     theme: { bgTop: '#163038', bgBot: '#1f444f', wall: '#1e293b', accent: '#38bdf8', weather: 'sunset' }
   },
   {
-    id: 10, name: '年终尾牙大礼堂', zone0Name: '尾牙礼堂', duration: 68, target: 2450, starTargets: [1700, 2450, 3500],
+    id: 10, name: '年终尾牙大礼堂', zone0Name: '尾牙礼堂', duration: 68, target: 1650, starTargets: [1100, 1650, 2250],
     bossKey: 'lin', bossName: '林总', bossSpeed: 1.58, warnTime: 0.58, stareTime: 2.65,
     eventInterval: [11, 16], fakeoutChance: 0.34, fakeoutLateChance: 0.34,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
@@ -609,19 +628,19 @@ const RANDOM_EVENTS = [
   {
     id: 'windfall',
     title: '泼天的富贵',
-    banner: '💰 泼天的富贵！8 秒摸鱼工资 ×2.5 倍！',
+    banner: '💰 泼天的富贵！8 秒摸鱼工资 ×1.8 倍！',
     color: '#d97706',
     duration: 8.0,
-    salaryMult: 2.5,
+    salaryMult: 1.8,
     bufferSec: 0
   },
   {
     id: 'costCut',
     title: '降本增效',
-    banner: '📉 降本增效！8 秒摸鱼工资暂时减半！',
+    banner: '📉 降本增效！5 秒摸鱼工资打 7.5 折！',
     color: '#475569',
-    duration: 8.0,
-    salaryMult: 0.5,
+    duration: 5.0,
+    salaryMult: 0.75,
     bufferSec: 0
   },
   {
@@ -671,7 +690,52 @@ const TITLES = [
   { id: 'colleague_buddy', name: '工位好搭子', desc: '触发同事打掩护成功救命 1 次' },
   { id: 'monday_zen', name: '周一死感大师', desc: '通关第 1 关「周一淡淡的死感」' },
   { id: 'overtime_king', name: '加班地狱战神', desc: '通关第 6 关「周末加班地狱」' },
-  { id: 'daily_hero', name: '今日限定打工人', desc: '完成当日全部 3 个每日任务' }
+  { id: 'daily_hero', name: '今日限定打工人', desc: '完成当日全部 3 个每日任务' },
+  { id: 'checkin_king', name: '全勤摸鱼王', desc: '上班打卡签到第 6 天解锁' }
+];
+
+// V8：7 日上班打卡奖励（第 7 天永久免费解锁「西装吗喽」皮肤）
+const CHECKIN_REWARDS = [
+  { day: 1, type: 'coins', amount: 200, ico: '🪙', label: '+¥200 金币', shortLabel: '+¥200' },
+  { day: 2, type: 'consumable', id: 'decoyDoll', count: 1, ico: '🪆', label: '替身草人 ×1', shortLabel: '替身×1' },
+  { day: 3, type: 'consumable', id: 'icedAmericano', count: 2, ico: '🧊', label: '加冰美式 ×2', shortLabel: '美式×2' },
+  { day: 4, type: 'coins', amount: 400, ico: '🪙', label: '+¥400 金币', shortLabel: '+¥400' },
+  { day: 5, type: 'consumable', id: 'fakeoutRadar', count: 2, ico: '📡', label: '假动作雷达 ×2', shortLabel: '雷达×2' },
+  { day: 6, type: 'title', id: 'checkin_king', ico: '👑', label: '称号「全勤摸鱼王」', shortLabel: '限定称号' },
+  { day: 7, type: 'skin', id: 'skin_suit', ico: '🎩', label: '永久解锁「西装吗喽」皮肤', shortLabel: '西装吗喽' }
+];
+
+// V8：今日摸鱼挑战（按星期 0~6 轮换，每日首通奖励 +¥400 金币）
+const DAILY_CHALLENGES = [
+  { day: 0, id: 'ch_sun', title: '周日·双倍加班狂飙', desc: '全区摸鱼工资 ×2.2，老板巡逻加速 20%', levelIdx: 5, salaryMult: 2.2, bossSpdMult: 1.2, rewardCoins: 400 },
+  { day: 1, id: 'ch_mon', title: '周一·全员假动作', desc: '老板假动作率提升至 55%，且会二段回马枪', levelIdx: 2, fakeoutOverride: 0.55, doubleFakeout: 0.35, rewardCoins: 400 },
+  { day: 2, id: 'ch_tue', title: '周二·摸鱼茶话会', desc: '同事互动聊天冷却减半，全区摸鱼工资 ×1.5', levelIdx: 1, chatCdMult: 0.5, salaryMult: 1.5, rewardCoins: 400 },
+  { day: 3, id: 'ch_wed', title: '周三·午休美食雨', desc: '12:00 午休自由时间延长至 9 秒，午休彩蛋翻倍', levelIdx: 3, lunchSecOverride: 9.0, lunchEggDouble: true, rewardCoins: 400 },
+  { day: 4, id: 'ch_thu', title: '周四·疯狂拼单日', desc: '拼单黄金潮每 12 秒触发一次（3 倍收益）', levelIdx: 3, goldRushInterval: 12.0, rewardCoins: 400 },
+  { day: 5, id: 'ch_fri', title: '周五·影帝极限赛', desc: '仅需 2 连极限装忙即可触发影帝时刻 ×2', levelIdx: 4, emperorStreakOverride: 2, rewardCoins: 400 },
+  { day: 6, id: 'ch_sat', title: '周六·一命极限挑战', desc: '仅 1 颗心容错！全区摸鱼工资 ×2.5 暴富冲刺', levelIdx: 4, oneHeartOnly: true, salaryMult: 2.5, rewardCoins: 400 }
+];
+
+// V8：18 种安全词职场摸鱼图鉴（集齐 6/12/18 永久 +5%/+10%/+15% 全局工资）
+const SLACK_CODEX = [
+  { id: 'excel_zero', ico: '📊', name: '零帧切Excel', desc: '第1关老板盯人下完美装忙1次' },
+  { id: 'blue_screen_king', ico: '💻', name: '蓝屏影帝', desc: '释放一次「假装蓝屏」大招' },
+  { id: 'delivery_hero', ico: '🛵', name: '外卖救场', desc: '释放一次「外卖敲门」支走老板' },
+  { id: 'triple_emperor', ico: '👑', name: '三连影帝', desc: '单局触发「影帝时刻」×2' },
+  { id: 'paid_cat', ico: '🐱', name: '带薪撸猫', desc: '在休息区按住撸橘猫触发回血' },
+  { id: 'lunch_leg', ico: '🍗', name: '午休炫鸡腿', desc: '12:00 午休选择去食堂加鸡腿' },
+  { id: 'colleague_cover', ico: '🤝', name: '同事挡枪术', desc: '在同事区触发同事护盾免抓' },
+  { id: 'pantry_gossip', ico: '☕', name: '茶水间听瓜', desc: '在茶水间收到八卦情报或红包' },
+  { id: 'badge_catcher', ico: '🏃', name: '狂奔追工牌', desc: '18:00 成功抓住长腿逃跑工牌' },
+  { id: 'reverse_master', ico: '🔀', name: '反向摸鱼大师', desc: '在反向摸鱼事件下安全赚取工资' },
+  { id: 'key_mash_king', ico: '⌨️', name: '极限狂敲王', desc: '老板盯人期敲满 8 下获劳模表彰' },
+  { id: 'smooth_walker', ico: '🚶', name: '丝滑走位王', desc: '单局使用真人走位切区满 5 次' },
+  { id: 'tunnel_slack', ico: '🚇', name: '高铁盲摸王', desc: '高铁过隧道暗屏期安全摸鱼' },
+  { id: 'wfh_actor', ico: '📷', name: '居家装网卡', desc: '居家书房视频查岗期成功装忙' },
+  { id: 'gala_champ', ico: '🎉', name: '年会全能王', desc: '通关第 10 关「年终尾牙大礼堂」' },
+  { id: 'daily_challenger', ico: '🔥', name: '全勤打卡王', desc: '通关 1 次今日摸鱼挑战' },
+  { id: 'social_star', ico: '💬', name: '社交达人', desc: '累计与同事聊天互动满 10 次' },
+  { id: 'gear_tycoon', ico: '🎒', name: '装备大亨', desc: '任意永久摸鱼装备升至满级 Lv.5' }
 ];
 
 // 每日任务固定 3 目标（按 YYYY-MM-DD 跨天重置）
@@ -803,8 +867,22 @@ const PLAYER_SPEECH = {
   ],
   lunchStart: '十二点了！！老板走了！我要炫三个大鸡腿！',
   lunchEnd: '刚吃完饭好困啊…偷偷闭眼摸一会应该没事吧',
+  lunchRelax: [
+    '干饭时间到！工作先靠边，放松休息班味 -10/s~',
+    '趴桌睡一会儿，下午更有精神~',
+    '午休不摸鱼，难道还要加班吗？',
+    '老板去食堂了，这波安心干饭~',
+    '趁午休多喘两口气，班味速速退散！'
+  ],
   afterColleagueChat: '有小姐姐放风，上班都变甜了！',
   afterCatChat: '还是橘总懂我，人类太难了！',
+  walkBossBump: '😱 老板好！我来送文件的！',
+  walkExcuses: {
+    0: ['溜回工位交差去~', '带款回巢，速撤！'],
+    1: ['借过借过，找同事对个表~', '过去讨杯奶茶去~'],
+    2: ['借过借过，去接杯水~', '去茶水间续命啦~'],
+    3: ['借过借过，去透透气~', '去沙发撸两把橘猫~']
+  },
   sceneEnter: {
     bg_desk: '回到工位安全点，先把现金落袋！',
     bg_boss_office: '老吴办公室眼皮底下摸鱼，刺激！',
@@ -1240,7 +1318,8 @@ module.exports = {
   CONFIG, ZONES, LEVELS, BOSS_PROFILES, NPC_PROFILES, SCENE_LAYOUT,
   RANDOM_EVENTS, LIGHT_ROGUE_CARDS, OPENING_BUFFS,
   GEAR_UPGRADES, CONSUMABLES,
-  SKINS, TITLES, DAILY_TASKS_CONFIG, CATCH_QUOTES, CATCH_QUOTES_BY_SCENE,
+  SKINS, TITLES, DAILY_TASKS_CONFIG, CHECKIN_REWARDS, DAILY_CHALLENGES, SLACK_CODEX,
+  CATCH_QUOTES, CATCH_QUOTES_BY_SCENE,
   ULT_SKILLS, ENDLESS_SCENES,
   BOSS_SPEECH, PLAYER_SPEECH, NPC_CHAT_POOL, NPC_CHAT_POOL_BY_ID,
   DAILY_RULES, ROGUE_CARDS, GOSSIP_CARDS, DIALOGUES, TASKS,

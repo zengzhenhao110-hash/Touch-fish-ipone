@@ -161,8 +161,10 @@ function bootMiniGame(wxApi, rafFn) {
     if (hit.id === 'nextLevelSelect') { engine.selectLevelDelta(1); return true; }
     if (hit.id === 'openNameModal') { engine.openNameModal(s.phase); return true; }
     if (hit.id === 'rollRandomName') { engine.rollRandomName(); return true; }
+    if (hit.id === 'pickPresetName') { engine.pickPresetName(hit.data); return true; }
     if (hit.id === 'confirmNameModal') { engine.confirmNameModal(); return true; }
     if (hit.id === 'closeNameModal') { engine.closeNameModal(); return true; }
+    if (hit.id === 'tapKeyMash') { return engine.tapKeyMash(); }
     if (hit.id === 'openLevels') { s.returnPhase = s.phase; s.phase = 'LEVELS'; return true; }
     if (hit.id === 'openShop') { s.returnPhase = s.phase; s.phase = 'SHOP'; return true; }
     if (hit.id === 'openCodex') { s.returnPhase = s.phase; s.phase = 'CODEX'; return true; }
@@ -173,6 +175,11 @@ function bootMiniGame(wxApi, rafFn) {
     if (hit.id === 'openBuffModal') { s.returnPhase = s.phase; s.phase = 'BUFF_MODAL'; return true; }
     if (hit.id === 'openUltModal') { return engine.openUltModal(); }
     if (hit.id === 'castUlt') { return engine.castUlt(hit.data); }
+    if (hit.id === 'castL1TrialUlt') { return engine.castL1TrialUlt(); }
+    if (hit.id === 'setDailyTab') { return engine.setDailyTab(hit.data); }
+    if (hit.id === 'setWardrobeTab') { return engine.setWardrobeTab(hit.data); }
+    if (hit.id === 'claimCheckin') { return engine.claimDailyCheckin(); }
+    if (hit.id === 'startDailyChallenge') { return engine.startDailyChallenge(); }
     if (hit.id === 'closeUltModal') { engine.closeUltModal(); return true; }
     if (hit.id === 'startEndless') { return engine.startEndless(); }
     if (hit.id === 'tapSceneEgg') { return engine.tapSceneEgg(hit.data); }
@@ -317,6 +324,15 @@ function bootMiniGame(wxApi, rafFn) {
   }
   api.onTouchEnd(releaseTouch);
   if (typeof api.onTouchCancel === 'function') api.onTouchCancel(releaseTouch);
+  if (typeof api.onKeyDown === 'function') {
+    api.onKeyDown(function (e) {
+      const code = e && (e.code || e.key);
+      if (code === 'KeyF' || code === 'KeyJ' || code === 'Enter' || code === 'f' || code === 'F' || code === 'j' || code === 'J') {
+        audioManager.unlock();
+        engine.tapKeyMash();
+      }
+    });
+  }
 
   // 切后台自动暂停，保护玩家不被白白抓包
   if (typeof api.onHide === 'function') {
@@ -342,6 +358,10 @@ function bootMiniGame(wxApi, rafFn) {
     const adActive = !!(engine.state.mockAd && engine.state.mockAd.active);
     if (!adActive) {
       engine.step(dt);
+    }
+    if (engine.state.phase !== 'PLAYING') {
+      holdingAction = false;
+      if (engine.state.rawPressing) engine.setPressing(false);
     }
 
     if (engine.state.phase === 'PLAYING' && !adActive) {
