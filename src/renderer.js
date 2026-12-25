@@ -1,0 +1,2253 @@
+'use strict';
+
+const {
+  GAME_META, IAP_CONFIG, ASSET_PATHS, CONFIG, ZONES, LEVELS,
+  BOSS_PROFILES, NPC_PROFILES, SCENE_LAYOUT,
+  OPENING_BUFFS, UPGRADES, ULT_SKILLS
+} = require('./config');
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function fillRoundRect(ctx, x, y, w, h, r, fill, stroke, lineWidth) {
+  roundRectPath(ctx, x, y, w, h, r);
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth || 1.5;
+    ctx.stroke();
+  }
+}
+
+function drawTextEllipsis(ctx, text, x, y, maxW) {
+  let s = String(text || '');
+  if (ctx.measureText(s).width <= maxW) {
+    ctx.fillText(s, x, y);
+    return;
+  }
+  while (s.length > 1 && ctx.measureText(s + '…').width > maxW) {
+    s = s.slice(0, -1);
+  }
+  ctx.fillText(s + '…', x, y);
+}
+
+function drawWrappedText(ctx, text, x, y, maxW, lineH, maxLines) {
+  const chars = String(text || '').split('');
+  const lines = [];
+  let line = '';
+  for (let i = 0; i < chars.length; i++) {
+    const test = line + chars[i];
+    if (ctx.measureText(test).width > maxW && line.length > 0) {
+      lines.push(line);
+      line = chars[i];
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+  const count = maxLines ? Math.min(lines.length, maxLines) : lines.length;
+  const startY = y - ((count - 1) * lineH) * 0.5;
+  for (let j = 0; j < count; j++) {
+    ctx.fillText(lines[j], x, startY + j * lineH);
+  }
+}
+
+function elasticScale(elapsed) {
+  const t = Math.max(0, Math.min(1, (elapsed || 0) / 0.35));
+  if (t >= 1) return 1;
+  return 0.72 + 0.28 * Math.sin(t * Math.PI * 0.65) / Math.sin(Math.PI * 0.65);
+}
+
+function loadImageEntry(wxApi, src) {
+  const entry = { img: null, loaded: false, failed: false };
+  if (!src) return entry;
+  try {
+    let img = null;
+    if (wxApi && typeof wxApi.createImage === 'function') {
+      img = wxApi.createImage();
+    } else if (typeof Image === 'function') {
+      img = new Image();
+    }
+    if (!img) {
+      entry.failed = true;
+      return entry;
+    }
+    img.onload = function () { entry.loaded = true; };
+    img.onerror = function () { entry.failed = true; };
+    img.src = src;
+    entry.img = img;
+  } catch (e) {
+    entry.failed = true;
+  }
+  return entry;
+}
+
+function drawCoverImage(ctx, entry, x, y, w, h) {
+  if (!entry || !entry.loaded || entry.failed || !entry.img) return false;
+  const img = entry.img;
+  const iw = img.width || 1;
+  const ih = img.height || 1;
+  if (iw <= 0 || ih <= 0) return false;
+  const scale = Math.max(w / iw, h / ih);
+  const dw = iw * scale;
+  const dh = ih * scale;
+  const dx = x + (w - dw) * 0.5;
+  const dy = y + (h - dh) * 0.5;
+  try {
+    ctx.drawImage(img, dx, dy, dw, dh);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function drawSpriteBottom(ctx, entry, cx, bottomY, size, bottomFade) {
+  if (!entry || !entry.loaded || entry.failed || !entry.img) return false;
+  try {
+    const x = cx - size * 0.5;
+    const y = bottomY - size;
+    ctx.drawImage(entry.img, x, y, size, size);
+    if (bottomFade) {
+      const fadeH = Math.max(16, size * 0.24);
+      const grad = ctx.createLinearGradient(0, bottomY - fadeH, 0, bottomY + 2);
+      grad.addColorStop(0, 'rgba(15, 23, 42, 0)');
+      grad.addColorStop(1, 'rgba(15, 23, 42, 0.72)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, bottomY - fadeH, size, fadeH + 2);
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function drawContactShadow(ctx, cx, footY, rx, ry) {
+  ctx.save();
+  ctx.translate(cx, footY);
+  ctx.scale(1, ry / Math.max(1, rx));
+  const grad = ctx.createRadialGradient(0, 0, rx * 0.1, 0, 0, rx);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.26)');
+  grad.addColorStop(0.65, 'rgba(0, 0, 0, 0.12)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, rx, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawSpeechBubble(ctx, text, cx, topY, bg, border, textCol, maxW, screenW) {
+  if (!text) return;
+  ctx.save();
+  ctx.font = 'bold 11px sans-serif';
+  const limit = maxW || 168;
+  const tw = Math.min(limit, ctx.measureText(text).width + 20);
+  const sw = screenW || 390;
+  const bx = Math.max(8, Math.min(sw - tw - 8, cx - tw * 0.5));
+  const tailX = Math.max(bx + 12, Math.min(bx + tw - 12, cx));
+  const bh = 25;
+  const by = topY - bh;
+  const fillCol = bg || '#FFFDF5';
+  const strokeCol = border || '#2B1B12';
+  fillRoundRect(ctx, bx, by, tw, bh, 12.5, fillCol, strokeCol, 1.6);
+  ctx.fillStyle = fillCol;
+  ctx.strokeStyle = strokeCol;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(tailX - 5, topY - 1);
+  ctx.lineTo(tailX, topY + 7);
+  ctx.lineTo(tailX + 5, topY - 1);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(tailX - 4.5, topY - 2);
+  ctx.lineTo(tailX + 4.5, topY - 2);
+  ctx.lineTo(tailX, topY + 6);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = textCol || '#1E293B';
+  ctx.textAlign = 'center';
+  drawTextEllipsis(ctx, text, bx + tw * 0.5, by + 16.5, tw - 14);
+  ctx.restore();
+}
+
+function createRenderer(canvas, layout, wxApi) {
+  const ctx = canvas.getContext('2d');
+  let hitRects = [];
+
+  const assets = {};
+  Object.keys(ASSET_PATHS).forEach(function (k) {
+    assets[k] = loadImageEntry(wxApi, ASSET_PATHS[k]);
+  });
+  const ZONE_BG_KEYS = ['bg_desk', 'bg_colleague', 'bg_pantry', 'bg_rest'];
+
+  function addHit(id, x, y, w, h, data) {
+    hitRects.push({ id: id, x: x, y: y, w: w, h: h, data: data });
+  }
+
+  function hitTest(px, py) {
+    for (let i = hitRects.length - 1; i >= 0; i--) {
+      const r = hitRects[i];
+      if (px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) {
+        return r;
+      }
+    }
+    return null;
+  }
+
+  function drawButton(id, x, y, w, h, text, bg, border, data, fontSize) {
+    fillRoundRect(ctx, x, y, w, h, 14, bg || '#1e293b', border || 'rgba(255,255,255,0.22)', 1.5);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold ' + (fontSize || 15) + 'px sans-serif';
+    ctx.textAlign = 'center';
+    drawTextEllipsis(ctx, text, x + w * 0.5, y + h * 0.5 + (fontSize || 15) * 0.35, w - 14);
+    if (id) addHit(id, x, y, w, h, data);
+  }
+
+  // ==================== 场景背景（9 套场景独立布局 + 氛围滤镜） ====================
+  function drawSceneBackdrop(state, lv, W, H, stageTop, stageH, playH, isLobbyBg) {
+    const th = lv.theme;
+    const t = state.totalTime;
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, th.bgTop);
+    bgGrad.addColorStop(0.68, th.bgBot);
+    bgGrad.addColorStop(1, '#0b1120');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    const bgKey = state.zone === 0
+      ? (state.endlessMode ? (state.endlessBgKey || 'bg_print_room') : (lv.mainBg || 'bg_desk'))
+      : (ZONE_BG_KEYS[state.zone] || 'bg_desk');
+    const sceneCfg = SCENE_LAYOUT[bgKey] || SCENE_LAYOUT.bg_desk;
+
+    const bgDrawn = (function () {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, W, playH);
+      ctx.clip();
+      let ok = false;
+      if (!isLobbyBg && state.zoneTransition && state.zoneTransition.remain > 0) {
+        const zt = state.zoneTransition;
+        const p = Math.max(0, Math.min(1, zt.remain / Math.max(0.01, zt.total)));
+        const ease = 1 - Math.pow(p, 3);
+        const prevEntry = assets[zt.prevBgKey];
+        const prevOk = prevEntry ? drawCoverImage(ctx, prevEntry, -zt.dir * W * ease, 0, W, playH) : false;
+        const curOk = drawCoverImage(ctx, assets[bgKey], zt.dir * W * (1 - ease), 0, W, playH);
+        ok = prevOk || curOk;
+      } else {
+        ok = drawCoverImage(ctx, assets[bgKey], 0, 0, W, playH);
+      }
+      ctx.restore();
+      return ok;
+    })();
+
+    if (isLobbyBg) {
+      ctx.fillStyle = bgDrawn ? 'rgba(15, 23, 42, 0.10)' : th.wall;
+      ctx.fillRect(0, 0, W, H);
+
+      const topFade = ctx.createLinearGradient(0, 0, 0, layout.safeTop + 56);
+      topFade.addColorStop(0, 'rgba(15, 23, 42, 0.36)');
+      topFade.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = topFade;
+      ctx.fillRect(0, 0, W, layout.safeTop + 56);
+
+      const botFade = ctx.createLinearGradient(0, H * 0.46, 0, H);
+      botFade.addColorStop(0, 'rgba(10, 20, 38, 0)');
+      botFade.addColorStop(0.36, 'rgba(10, 20, 38, 0.44)');
+      botFade.addColorStop(0.68, 'rgba(10, 20, 38, 0.86)');
+      botFade.addColorStop(1, 'rgba(8, 16, 32, 0.97)');
+      ctx.fillStyle = botFade;
+      ctx.fillRect(0, H * 0.46, W, H * 0.54 + 2);
+    } else {
+      let tint = 'rgba(15, 23, 42, 0.22)';
+      if (lv.sceneTag === 'monday_cloud') tint = 'rgba(30, 58, 138, 0.22)';
+      else if (lv.sceneTag === 'kpi_posters') tint = 'rgba(120, 53, 15, 0.16)';
+      else if (lv.sceneTag === 'meeting_room') tint = 'rgba(136, 19, 55, 0.18)';
+      else if (lv.sceneTag === 'milktea') tint = 'rgba(217, 119, 6, 0.14)';
+      else if (lv.sceneTag === 'sunset_orange') tint = 'rgba(194, 65, 12, 0.18)';
+      else if (lv.sceneTag === 'midnight_overtime') tint = 'rgba(15, 23, 42, 0.34)';
+
+      ctx.fillStyle = bgDrawn ? tint : th.wall;
+      ctx.fillRect(0, 0, W, playH);
+    }
+
+    // 同场景时段氛围换皮（09:00 早晨微蓝 -> 12:00 午休明黄 -> 16:30 黄昏暖橙 / 加班夜冷蓝）
+    const prog = lv.duration > 0 ? Math.max(0, Math.min(1, (state.elapsed || 0) / lv.duration)) : 0;
+    if (state.phase !== 'MENU') {
+      if (lv.sceneTag === 'midnight_overtime') {
+        const nightA = (0.14 + prog * 0.18).toFixed(3);
+        ctx.fillStyle = 'rgba(30, 58, 138, ' + nightA + ')';
+        ctx.fillRect(0, 0, W, playH);
+      } else if (prog < 0.35) {
+        const mornA = (0.13 * (1 - prog / 0.35)).toFixed(3);
+        ctx.fillStyle = 'rgba(56, 189, 248, ' + mornA + ')';
+        ctx.fillRect(0, 0, W, playH);
+      } else if (prog < 0.68) {
+        const noonA = (0.10 * Math.sin(((prog - 0.35) / 0.33) * Math.PI)).toFixed(3);
+        ctx.fillStyle = 'rgba(254, 240, 138, ' + noonA + ')';
+        ctx.fillRect(0, 0, W, playH);
+      } else {
+        const duskA = (0.22 * ((prog - 0.68) / 0.32)).toFixed(3);
+        ctx.fillStyle = 'rgba(249, 115, 22, ' + duskA + ')';
+        ctx.fillRect(0, 0, W, playH);
+      }
+    }
+
+    if (state.lunchBreakLeft > 0) {
+      ctx.fillStyle = 'rgba(251, 191, 36, ' + (0.14 + Math.sin(t * 4) * 0.03).toFixed(3) + ')';
+      ctx.fillRect(0, 0, W, playH);
+    }
+
+    if (state.goldRushLeft > 0) {
+      ctx.fillStyle = 'rgba(250, 204, 21, ' + (0.16 + Math.sin(t * 10) * 0.06).toFixed(2) + ')';
+      ctx.fillRect(0, 0, W, playH);
+    }
+
+    if (state.clutchFlash > 0) {
+      ctx.fillStyle = 'rgba(250, 204, 21, ' + Math.min(0.42, state.clutchFlash * 0.65).toFixed(3) + ')';
+      ctx.fillRect(0, 0, W, playH);
+    }
+
+    // 第 5/6 关窗外夕阳霓虹光斑 / 深夜细雨微粒
+    ctx.save();
+    if (lv.id === 6) {
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.28)';
+      ctx.lineWidth = 1.3;
+      for (let r = 0; r < 18; r++) {
+        const rx = ((r * 47 + t * 85) % (W + 20)) - 10;
+        const ry = stageTop + ((r * 59 + t * 240) % Math.max(100, stageH * 0.65));
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 5, ry + 14);
+        ctx.stroke();
+      }
+      for (let n = 0; n < 6; n++) {
+        const nx = 30 + n * ((W - 60) / 5);
+        const ny = stageTop + 26 + (n % 2) * 18;
+        ctx.fillStyle = n % 2 === 0 ? '#38bdf8' : '#f472b6';
+        ctx.globalAlpha = 0.22 + Math.sin(t * 4 + n) * 0.14;
+        ctx.beginPath(); ctx.arc(nx, ny, 4, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      for (let i = 0; i < 12; i++) {
+        const px = ((i * 63 + t * 14) % (W - 20)) + 10;
+        const py = stageTop + ((i * 41 + t * 18) % Math.max(80, stageH));
+        ctx.fillStyle = lv.id === 5 ? (i % 2 === 0 ? '#fb923c' : '#fde047') : th.accent;
+        ctx.globalAlpha = 0.22 + Math.sin(t * 2.4 + i) * 0.10;
+        ctx.beginPath(); ctx.arc(px, py, lv.id === 5 ? (3.0 + (i % 2)) : (2.0 + (i % 2)), 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    if (sceneCfg.bottomFade) {
+      const edgeGrad = ctx.createLinearGradient(0, playH - 28, 0, playH);
+      edgeGrad.addColorStop(0, 'rgba(15, 23, 42, 0)');
+      edgeGrad.addColorStop(1, 'rgba(15, 23, 42, 0.72)');
+      ctx.fillStyle = edgeGrad;
+      ctx.fillRect(0, playH - 28, W, 28);
+    }
+
+    if (state.banwei > 30) {
+      const alpha = ((state.banwei - 30) / 70) * 0.22;
+      ctx.fillStyle = 'rgba(34, 197, 94, ' + alpha.toFixed(3) + ')';
+      ctx.fillRect(0, 0, W, playH);
+    }
+
+    return { bgKey: bgKey, sceneCfg: sceneCfg };
+  }
+
+  // ==================== 合法走廊巡逻老板 + 3 段紧迫转身演出 ====================
+  function drawBoss(state, lv, W, playH, sceneCfg, stageTop) {
+    if (state.bossZone !== state.zone) return;
+    const activeMech = state.endlessMode ? state.endlessMechanic : lv.mechanic;
+    if (activeMech === 'wfh_cam' && state.zone === 0) return;
+    const t = state.totalTime;
+    const bounds = sceneCfg.bossWalkBounds || { minX: 0.22, maxX: 0.78, minY: 0.56, maxY: 0.65, baseScale: 1.0 };
+    const bossKey = state.endlessMode ? (state.endlessBossKey || lv.bossKey) : lv.bossKey;
+    const bossProf = BOSS_PROFILES[bossKey] || BOSS_PROFILES.laowu;
+
+    const bx = (bounds.minX + (bounds.maxX - bounds.minX) * (state.bossWalkNormX || 0.5)) * W;
+    const rawBy = (bounds.minY + (bounds.maxY - bounds.minY) * (state.bossWalkNormY || 0.5)) * playH;
+    const minFootY = Math.min(playH * 0.68, (stageTop || 110) + 100);
+    const by = Math.max(minFootY, rawBy);
+    const perspScale = (bounds.baseScale || 1.0) * (0.86 + (state.bossWalkNormY || 0.5) * 0.22);
+
+    const pCfg = sceneCfg.player || { x: 0.44, bottomY: 0.90 };
+    const targetX = pCfg.x * W;
+    const targetY = (pCfg.bottomY - 0.12) * playH;
+
+    // 1) 警告期脚下红色扩散波纹
+    if (state.bossState === 'WARN') {
+      const ringR = 24 + ((t * 72) % 52);
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(bx, by, ringR, ringR * 0.34, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 2) 盯人期：从老板视线射向玩家工位的半透明红色聚光灯扫描锥
+    if (state.bossState === 'STARE') {
+      const eyeY = by - 76 * perspScale;
+      const dx = targetX - bx;
+      const dy = targetY - eyeY;
+      const ang = Math.atan2(dy, dx);
+      const spread = 0.24;
+      const dist = Math.hypot(dx, dy) + 55;
+      const grad = ctx.createLinearGradient(bx, eyeY, targetX, targetY);
+      grad.addColorStop(0, 'rgba(239, 35, 60, 0.62)');
+      grad.addColorStop(1, 'rgba(239, 35, 60, 0.08)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(bx, eyeY);
+      ctx.lineTo(bx + Math.cos(ang - spread) * dist, eyeY + Math.sin(ang - spread) * dist);
+      ctx.lineTo(bx + Math.cos(ang + spread) * dist, eyeY + Math.sin(ang + spread) * dist);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 3) 软渐变接地影（贴紧脚底、极淡）
+    drawContactShadow(ctx, bx, by, 30 * perspScale, 9 * perspScale);
+
+    const isFront = state.bossState === 'WARN' || state.bossState === 'STARE';
+    const isWarn = state.bossState === 'WARN';
+    const isStare = state.bossState === 'STARE';
+
+    let drawX = bx;
+    let drawY = by;
+    let rot = 0;
+    let scaleX = perspScale;
+    let scaleY = perspScale;
+
+    if (state.bossState === 'BACK') {
+      // 自然迈步起伏 + 前倾摇摆 + 水平镜像转向
+      drawY -= Math.abs(Math.sin(t * 7.2)) * 4.5;
+      rot = Math.sin(t * 7.2) * 0.04;
+      scaleX *= (state.bossFacing || 1);
+    } else if (isWarn) {
+      // 预警期：突然定住 + 高频微抖 + 头部微微侧偏
+      drawX += Math.sin(t * 58) * 2.5;
+      rot = 0.08 + Math.sin(t * 18) * 0.04;
+    } else if (isStare) {
+      // 猛然转身扑近放大 1.25x -> 1.15x
+      const burst = state.bossTurnAnim > 0
+        ? (1.25 - 0.10 * (1 - state.bossTurnAnim / 0.18))
+        : 1.15;
+      scaleX *= burst;
+      scaleY *= burst;
+    }
+
+    ctx.save();
+    ctx.translate(drawX, drawY);
+    ctx.rotate(rot);
+    ctx.scale(scaleX, scaleY);
+
+    const spriteKey = isFront ? bossProf.frontKey : bossProf.backKey;
+    drawSpriteBottom(ctx, assets[spriteKey], 0, 4, 114);
+
+    // 正面盯人/预警：眼镜白闪高光 + 第 6 关跳闸红眼
+    if (isFront) {
+      const glint = Math.max(0, Math.sin(t * 16)) * 0.9;
+      ctx.fillStyle = 'rgba(255, 255, 255, ' + glint.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(-10, -78, 4.2, 0, Math.PI * 2);
+      ctx.arc(10, -78, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (state.blackoutLeft > 0) {
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(-10, -78, 3.2, 0, Math.PI * 2);
+        ctx.arc(10, -78, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // 老板头顶气泡 / 警告徽章
+    const headTopY = by - 112 * perspScale;
+    if (isWarn) {
+      const hasGossipMax = state.npcBond && state.npcBond.npc_pantry_gossip >= 3;
+      const isKnownFake = (hasGossipMax || state.fakeoutRadarActive || state.predictCharges > 0 || state.zone === 2 || state.pantryIntelLeft > 0) && state.bossPlannedFakeout;
+      const bounce = Math.sin(t * 24) * 4;
+      fillRoundRect(ctx, bx - (isKnownFake ? 42 : 18), headTopY - 38 + bounce, isKnownFake ? 84 : 36, 34, 17, isKnownFake ? '#eab308' : '#dc2626', '#ffffff', 2);
+      ctx.fillStyle = isKnownFake ? '#111827' : '#ffffff';
+      ctx.font = isKnownFake ? 'bold 13px sans-serif' : 'bold 22px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(isKnownFake ? '？假动作' : '！', bx, headTopY - 14 + bounce);
+    } else if (state.bossSpeech && state.bossSpeech.text) {
+      drawSpeechBubble(
+        ctx,
+        state.bossSpeech.text,
+        bx,
+        headTopY,
+        isStare ? '#dc2626' : 'rgba(15,23,42,0.9)',
+        isStare ? '#fef08a' : '#94a3b8',
+        '#ffffff',
+        180
+      );
+    }
+  }
+
+  // ==================== 区域专属 NPC + 「💬 聊两句」 + 局部电脑贴片 + 逃跑工牌 ====================
+  function drawZoneProps(state, lv, W, playH, sceneCfg) {
+    const t = state.totalTime;
+
+    // 仅在真正有电脑桌的场景绘制紧凑侧边屏幕贴片（会议室/露台/休息区等绝不绘制假电脑）
+    if (sceneCfg.showDeskMonitor && sceneCfg.monitorPos) {
+      const mx = sceneCfg.monitorPos.x * W;
+      const my = sceneCfg.monitorPos.y * playH;
+      fillRoundRect(ctx, mx - 42, my - 26, 84, 50, 8, '#0f172a', '#64748b', 1.6);
+      fillRoundRect(ctx, mx - 37, my - 21, 74, 38, 5, state.isSlacking ? '#064e3b' : '#ffffff', '#334155', 1);
+      ctx.textAlign = 'center';
+      if (state.isSlacking) {
+        ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('🐟 摸鱼中', mx, my - 2);
+        ctx.fillStyle = '#fde68a'; ctx.font = '9px sans-serif';
+        ctx.fillText('+¥ 狂飙', mx, my + 11);
+      } else {
+        ctx.fillStyle = '#15803d'; ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('📊 Excel', mx, my + 2);
+      }
+    }
+
+    // 第 2 关起 1~3 区放置专属可互动同事 NPC
+    if (state.zone >= 1) {
+      const npcId = (lv.zoneNpcs && lv.zoneNpcs[state.zone]) || 'npc_colleague';
+      const npcProf = NPC_PROFILES[npcId] || NPC_PROFILES.npc_colleague;
+      const nCfg = sceneCfg.npc || { x: 0.74, bottomY: 0.88, size: 98 };
+      const nx = nCfg.x * W;
+      const ny = nCfg.bottomY * playH + Math.sin(t * 3.6) * 2.5;
+      const coverScale = state.colleagueCoverAnim > 0 ? 1.18 : 1.0;
+
+      drawContactShadow(ctx, nx, nCfg.bottomY * playH, 28, 8);
+      ctx.save();
+      ctx.translate(nx, ny);
+      ctx.scale(coverScale, coverScale);
+      drawSpriteBottom(ctx, assets[npcProf.spriteKey], 0, 0, nCfg.size, !!sceneCfg.bottomFade);
+      ctx.restore();
+
+      // NPC 交互热区（点击立绘或角标均可打开「同事茶话会」）
+      addHit('openNpcChat', nx - nCfg.size * 0.45, ny - nCfg.size, nCfg.size * 0.9, nCfg.size);
+
+      // 默契度徽章（位于同事头顶正上方）
+      const bondLv = (state.npcBond && state.npcBond[npcId]) || 0;
+      const bondY = ny - nCfg.size - 18;
+      fillRoundRect(
+        ctx, nx - 40, bondY, 80, 16, 8,
+        bondLv >= 3 ? '#BE185D' : 'rgba(157, 23, 77, 0.90)',
+        bondLv >= 3 ? '#FDE047' : '#FBCFE8',
+        1.2
+      );
+      ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('💗 默契 Lv.' + bondLv + (bondLv >= 3 ? ' MAX' : ''), nx, bondY + 11.5);
+
+      // 实时气泡（奶白漫画风 + 错开高度，偏右高位避免与默契徽章/主角气泡撞车）
+      const bubbleText = (state.npcSpeech && state.npcSpeech.text)
+        ? state.npcSpeech.text
+        : npcProf.idleLines[Math.floor(t / 4.5) % npcProf.idleLines.length];
+      drawSpeechBubble(
+        ctx,
+        bubbleText,
+        Math.min(W - 84, nx + 6),
+        ny - nCfg.size - (state.zone === 2 ? 26 : 46),
+        state.colleagueCoverAnim > 0 ? '#FCE7F3' : '#FFFDF5',
+        state.colleagueCoverAnim > 0 ? '#DB2777' : '#2B1B12',
+        '#1E293B',
+        162,
+        W
+      );
+
+      // 「💬 聊两句」移到同事脚边正前方（绝不挡脸/挡肩）
+      const cd = Math.ceil(state.npcChatCooldown || 0);
+      const chatLabel = cd > 0 ? ('⏳ ' + cd + 's') : '💬 聊两句';
+      const cx = nx;
+      const cy = Math.min(playH - 18, ny + 12);
+      fillRoundRect(
+        ctx, cx - 40, cy - 12, 80, 24, 12,
+        cd > 0 ? 'rgba(30,41,59,0.88)' : '#0284c7',
+        cd > 0 ? '#64748b' : '#fef08a',
+        1.4
+      );
+      ctx.fillStyle = cd > 0 ? '#94a3b8' : '#ffffff';
+      ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(chatLabel, cx, cy + 4);
+      addHit('openNpcChat', cx - 42, cy - 14, 84, 28);
+
+      // 区域专属辅助条（放在默契徽章上方，互不遮挡）
+      if (state.zone === 1) {
+        const ratio = state.colleagueCoverReady
+          ? 1
+          : Math.max(0, 1 - state.colleagueCoverCooldown / Math.max(1, state.colleagueCoverMaxCooldown));
+        const barTop = ny - nCfg.size - 38;
+        fillRoundRect(ctx, nx - 44, barTop, 88, 16, 8, 'rgba(15,23,42,0.88)', '#f472b6', 1.1);
+        fillRoundRect(ctx, nx - 41, barTop + 3, Math.max(6, 82 * ratio), 10, 5, state.colleagueCoverReady ? '#10b981' : '#ec4899');
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(state.colleagueCoverReady ? '🛡️ 掩护就绪' : ('⏳ ' + Math.ceil(state.colleagueCoverCooldown) + 's'), nx, barTop + 11);
+      } else if (state.zone === 2 && state.pantryRedPacket && state.pantryRedPacket.active) {
+        const rx = nx - 54;
+        const ry = ny - 32 + Math.sin(t * 10) * 4;
+        const blink = Math.floor(t * 8) % 2 === 0;
+        fillRoundRect(ctx, rx - 38, ry - 16, 76, 32, 12, blink ? '#dc2626' : '#ea580c', '#fde047', 1.8);
+        ctx.fillStyle = '#fef08a'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('🧧 八卦+¥35', rx, ry + 4);
+        addHit('claimRedPacket', rx - 38, ry - 16, 76, 32);
+      } else if (state.zone === 3) {
+        const barTop = ny - nCfg.size - 38;
+        fillRoundRect(ctx, nx - 48, barTop, 96, 14, 7, 'rgba(15,23,42,0.86)', '#38bdf8', 1.1);
+        fillRoundRect(ctx, nx - 45, barTop + 3, Math.max(5, 90 * Math.min(1, state.restAlert / 100)), 8, 4, state.restAlert > 70 ? '#ef4444' : '#fbbf24');
+      }
+    }
+
+    // 18:00 前 10 秒：长腿工牌冲刺（可点击抓住拿彩蛋）
+    if (state.badgeActive && !state.badgeCaught) {
+      const bx = state.badgeX * W;
+      const by = playH * 0.80 - Math.abs(Math.sin(t * 22)) * 10;
+      drawContactShadow(ctx, bx, playH * 0.80 + 4, 22, 6);
+      drawSpriteBottom(ctx, assets.char_badge_run, bx, by, 68);
+      fillRoundRect(ctx, bx - 46, by - 88, 92, 20, 10, '#10b981', '#fef08a', 1.4);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('👆抓工牌 +¥120', bx, by - 74);
+      addHit('catchBadge', bx - 42, by - 74, 84, 78);
+    }
+
+    // 全 4 区高频互动彩蛋（高亮实色药丸按钮，绝不进入顶部 HUD 禁区）
+    if (state.sceneEggs && state.sceneEggs.length > 0) {
+      state.sceneEggs.forEach(function (eg) {
+        const ex = eg.x * W;
+        const ey = eg.y * playH + Math.sin(t * 6) * 4;
+        const ew = 156;
+        const eh = 36;
+        const bx = Math.max(12, Math.min(W - ew - 12, ex - ew * 0.5));
+        const by = Math.max(176, Math.min(playH - 96, ey - eh * 0.5));
+        fillRoundRect(ctx, bx, by, ew, eh, 18, eg.bad ? '#b91c1c' : (eg.color || '#d97706'), '#ffffff', 2.0);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 11.5px sans-serif';
+        drawTextEllipsis(ctx, eg.ico + ' ' + eg.label, bx + ew * 0.5, by + 22, ew - 14);
+        addHit('tapSceneEgg', bx, by, ew, eh, eg.id);
+      });
+    }
+
+    // 户外团建猛点鼓掌互动条
+    if (state.clapActive) {
+      const cw = 186;
+      const cx = (W - cw) * 0.5;
+      const cy = playH * 0.34;
+      drawButton('tapClap', cx, cy, cw, 46, '👏 快鼓掌！(' + (state.clapCount || 0) + '/3)', '#d97706', '#fef08a', null, 15);
+    }
+  }
+
+  // ==================== 主角立绘（bottom-center 贴合桌面 + 实时台词气泡） ====================
+  function drawPlayer(state, W, playH, sceneCfg) {
+    const t = state.totalTime;
+    const pCfg = sceneCfg.player || { x: 0.44, bottomY: 0.90, size: 120 };
+    const hopY = Math.sin((state.hopAnim || 0) * Math.PI) * 28;
+    const px = pCfg.x * W;
+    const py = pCfg.bottomY * playH - hopY;
+
+    let qScaleX = 1.0;
+    let qScaleY = 1.0;
+    if (state.switchAnimTimer > 0) {
+      const p = state.switchAnimTimer / 0.12;
+      qScaleX = 1 + Math.sin(p * Math.PI) * 0.14;
+      qScaleY = 1 - Math.sin(p * Math.PI) * 0.12;
+    }
+    const offsetX = state.isSlacking ? 0 : Math.sin(t * 42) * 1.8;
+    const offsetY = state.isSlacking ? Math.sin(t * 6.5) * 4.0 : Math.abs(Math.sin(t * 42)) * 1.2;
+
+    drawContactShadow(ctx, px, pCfg.bottomY * playH, 34, 9);
+
+    ctx.save();
+    ctx.translate(px + offsetX, py + offsetY);
+    ctx.scale(qScaleX, qScaleY);
+
+    if (state.streakDoubleActive || state.americanoDoubleLeft > 0 || (state.clutchBonusMult || 0) > 0) {
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+      ctx.beginPath(); ctx.arc(0, -pCfg.size * 0.48, pCfg.size * 0.48, 0, Math.PI * 2); ctx.fill();
+    }
+
+    const workSprite = sceneCfg.hasDesk ? assets.char_malou_work : (assets.char_malou_work_away || assets.char_malou_work);
+    const sprite = state.isSlacking ? assets.char_malou_slack : workSprite;
+    drawSpriteBottom(ctx, sprite, 0, 0, pCfg.size, !!sceneCfg.bottomFade);
+    ctx.restore();
+
+    const headTopY = py - pCfg.size - 2;
+    const totalMult = (state.comboTier === 3 ? 3.0 : (state.comboTier === 2 ? 2.0 : 1.0)) + (state.clutchBonusMult || 0);
+    if (state.pocketCash >= 1) {
+      fillRoundRect(ctx, px - 54, headTopY - 24, 108, 22, 11, '#0284c7', '#fde68a', 1.4);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('💼暂存 ¥' + Math.floor(state.pocketCash), px, headTopY - 9);
+    } else if (state.playerSpeech && state.playerSpeech.text) {
+      drawSpeechBubble(
+        ctx,
+        state.playerSpeech.text,
+        Math.max(84, px - 10),
+        headTopY,
+        state.isSlacking ? '#ECFDF5' : '#FFFDF5',
+        state.isSlacking ? '#059669' : '#2B1B12',
+        '#1E293B',
+        166,
+        W
+      );
+    } else if (totalMult > 1.05 && state.isSlacking) {
+      fillRoundRect(ctx, px - 54, headTopY - 22, 108, 20, 10, state.comboTier >= 3 ? '#be123c' : '#d97706', '#fef08a', 1.2);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🔥 贪心 ×' + totalMult.toFixed(1), px, headTopY - 8);
+    }
+  }
+
+  function drawFloatTips(state, W, H) {
+    ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center';
+    state.floatTips.forEach(function (tip) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, tip.life / tip.maxLife));
+      ctx.fillStyle = 'rgba(0,0,0,0.82)';
+      ctx.fillText(tip.text, tip.x * W + 1.5, tip.y * H + 1.5);
+      ctx.fillStyle = tip.color;
+      ctx.fillText(tip.text, tip.x * W, tip.y * H);
+      ctx.restore();
+    });
+  }
+
+  // ==================== 局内 HUD（严格垂直分层 + 老板雷达条 + 下 25% 丝滑切区） ====================
+  function drawInGameHUD(state, lv, W, H, playH, stageTop) {
+    const topY = layout.safeTop;
+    const rightLimit = layout.capsuleLeft - 8;
+    const bossHere = state.bossZone === state.zone;
+
+    // 紧迫暗红暗角（Vignette）随老板预警/盯人向中心收紧
+    if (state.vignetteAlpha > 0.03) {
+      const a = Math.min(0.72, state.vignetteAlpha * 0.65);
+      const pulse = state.bossState === 'WARN' ? (0.85 + Math.sin(state.totalTime * 18) * 0.15) : 1.0;
+      const vGrad = ctx.createRadialGradient(W * 0.5, playH * 0.55, W * 0.25, W * 0.5, playH * 0.55, W * 0.85);
+      vGrad.addColorStop(0, 'rgba(0,0,0,0)');
+      vGrad.addColorStop(1, 'rgba(185, 28, 28, ' + (a * pulse).toFixed(3) + ')');
+      ctx.fillStyle = vGrad;
+      ctx.fillRect(0, 0, W, playH);
+    }
+
+    // 第 6 关深夜跳闸护眼模式 / 高铁过隧道暗幕
+    if (state.blackoutLeft > 0 || state.tunnelDarkLeft > 0) {
+      ctx.save();
+      const grad = ctx.createRadialGradient(W * 0.5, playH * 0.62, 54, W * 0.5, playH * 0.62, W * 0.72);
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0.12)');
+      grad.addColorStop(0.65, 'rgba(2, 6, 23, 0.72)');
+      grad.addColorStop(1, 'rgba(2, 6, 23, 0.88)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, playH);
+      ctx.restore();
+    }
+
+    const activeMechHud = state.endlessMode ? state.endlessMechanic : lv.mechanic;
+    if (activeMechHud === 'elevator') {
+      fillRoundRect(ctx, 12, topY + 38, 44, 24, 8, 'rgba(15,23,42,0.88)', '#38bdf8', 1.2);
+      ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(Math.floor(state.elevatorFloor || 1) + 'F', 34, topY + 54);
+    }
+    if (activeMechHud === 'wfh_cam' && bossHere && (state.bossState === 'WARN' || state.bossState === 'STARE')) {
+      fillRoundRect(ctx, W * 0.5 - 118, stageTop - 2, 236, 26, 13, '#dc2626', '#fef08a', 1.8);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🔴 视频连线查岗中！松手装网卡！', W * 0.5, stageTop + 15);
+    }
+
+    fillRoundRect(ctx, 12, topY, 32, 32, 10, 'rgba(15,23,42,0.82)', 'rgba(255,255,255,0.18)', 1);
+    ctx.fillStyle = '#fff'; ctx.font = '15px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(state.muted ? '🔇' : '🔊', 28, topY + 22);
+    addHit('toggleMute', 12, topY, 32, 32);
+
+    const cardX = 50;
+    const cardW = Math.max(146, rightLimit - cardX);
+    const highSusp = state.suspicion >= (CONFIG.highSuspicionThreshold || 70);
+    fillRoundRect(ctx, cardX, topY, cardW, 54, 14, 'rgba(15,23,42,0.86)', highSusp ? '#ef4444' : 'rgba(255,255,255,0.16)', highSusp ? 1.5 : 1);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = state.endlessMode ? '#fbbf24' : '#4dff9e'; ctx.font = 'bold 11px sans-serif';
+    const curZoneTitle = state.endlessMode
+      ? ('🔥 无尽第' + state.endlessWave + '波 · ' + (state.endlessSceneName || '狂飙') + ' ×' + (state.endlessMult || 1.5).toFixed(1))
+      : ('第' + lv.id + '关 · ' + (state.zone === 0 ? (lv.zone0Name || '工位') : ZONES[state.zone].name));
+    const moneyStr = '¥' + Math.floor(state.salary) + (state.endlessMode ? '' : (' / ¥' + lv.target));
+    drawTextEllipsis(ctx, curZoneTitle + '  ' + moneyStr, cardX + 10, topY + 17, cardW - 18);
+
+    const hearts = '❤️'.repeat(Math.max(0, CONFIG.maxCaughtStrikes - state.caughtCount)) + '🖤'.repeat(state.caughtCount);
+    const carried = [];
+    if (state.decoyShieldCharges > 0) carried.push('🪆替身');
+    if (state.openingShieldCharges > 0) carried.push('🛡️掩护盾');
+    if (state.americanoDoubleLeft > 0) carried.push('🧊双倍' + Math.ceil(state.americanoDoubleLeft) + 's');
+    if (state.fakeoutRadarActive) carried.push('📡雷达');
+    if (state.activeOpeningBuff === 'early_warn') carried.push('⏰预警+1s');
+
+    const clockStr = state.endlessMode
+      ? ('下波' + Math.ceil(state.endlessWaveTimer || 0) + 's')
+      : (state.clockText || '09:00');
+    ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 10px sans-serif';
+    drawTextEllipsis(
+      ctx,
+      hearts + ' 🕒' + clockStr + ' 怀' + Math.round(state.suspicion) + '% 班' + Math.round(state.banwei) + '%',
+      cardX + 10, topY + 35, cardW - 18
+    );
+
+    const miniW = (cardW - 28) / 3;
+    [
+      { val: state.suspicion, col: highSusp ? '#ef4444' : '#ff4757' },
+      { val: state.banwei, col: '#4ade80' },
+      { val: state.workProgress, col: '#38bdf8' }
+    ].forEach(function (mb, idx) {
+      const mx = cardX + 10 + idx * (miniW + 4);
+      fillRoundRect(ctx, mx, topY + 42, miniW, 5, 2.5, 'rgba(255,255,255,0.14)');
+      fillRoundRect(ctx, mx, topY + 42, Math.max(3, miniW * (mb.val / 100)), 5, 2.5, mb.col);
+    });
+
+    // 独立 ⏸ 暂停按钮（严格右对齐，绝不与雷达条/横幅重叠）
+    const pauseY = Math.max(topY + 38, layout.capsuleBottom + 4);
+    fillRoundRect(ctx, W - 44, pauseY, 32, 28, 9, 'rgba(15,23,42,0.88)', 'rgba(255,255,255,0.22)', 1);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('⏸', W - 28, pauseY + 19);
+    addHit('pause', W - 44, pauseY, 32, 28);
+
+    // 老板位置雷达条（y = topY + 60，给右侧 ⏸ 留出通道）
+    const radarY = topY + 60;
+    const radarW = W - 62;
+    function getZoneShortName(z) {
+      if (z === 0) return lv.zone0Name || '工位';
+      return (ZONES[z] && ZONES[z].name) || '工位';
+    }
+    if (state.lunchBreakLeft > 0) {
+      fillRoundRect(ctx, 12, radarY, radarW, 22, 11, 'rgba(180,83,9,0.94)', '#fde047', 1.2);
+      ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center';
+      drawTextEllipsis(ctx, '🍱 午休干饭中（零抓包 ' + Math.ceil(state.lunchBreakLeft) + 's）· 老板去食堂了', 12 + radarW * 0.5, radarY + 15, radarW - 14);
+    } else {
+      const curBossZ = state.bossZone >= 0 ? getZoneShortName(state.bossZone) : '走廊';
+      const nextBossZ = getZoneShortName(state.bossNextZone || 0);
+      const bossStatusText = state.bossState === 'STARE' ? '盯人中!' : (state.bossState === 'WARN' ? '要回头!' : '巡逻中');
+      const radarBg = (bossHere && (state.bossState === 'STARE' || state.bossState === 'WARN'))
+        ? 'rgba(127,29,29,0.94)'
+        : (bossHere ? 'rgba(120,53,15,0.92)' : 'rgba(15,23,42,0.86)');
+      const radarBorder = (bossHere && (state.bossState === 'STARE' || state.bossState === 'WARN')) ? '#fca5a5' : (bossHere ? '#fbbf24' : 'rgba(255,255,255,0.16)');
+      fillRoundRect(ctx, 12, radarY, radarW, 22, 11, radarBg, radarBorder, 1.1);
+      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center';
+      const radarTxt = '👀 老板在：' + curBossZ + '（' + bossStatusText + '）' + (state.zonesUnlocked ? (' · 下站：' + nextBossZ) : '');
+      drawTextEllipsis(ctx, radarTxt, 12 + radarW * 0.5, radarY + 15, radarW - 14);
+    }
+
+    // ==================== 顶部单行瘦身主横幅（y = radarY + 28，绝不叠罗汉） ====================
+    let infoY = radarY + 28;
+
+    if (bossHere && state.bossState === 'WARN') {
+      const hasGossipMax = state.npcBond && state.npcBond.npc_pantry_gossip >= 3;
+      const isKnownFake = (hasGossipMax || state.fakeoutRadarActive || state.predictCharges > 0 || state.zone === 2 || state.pantryIntelLeft > 0) && state.bossPlannedFakeout;
+      const bw = W - 24;
+      const remainRatio = Math.max(0, 1 - (state.bossWarnProgress || 0));
+      fillRoundRect(ctx, 12, infoY, bw, 44, 14, isKnownFake ? '#b45309' : '#dc2626', '#fef08a', 2.2);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(isKnownFake ? '☕ 情报：这次是假动作！' : '⚠️ 老板要回头了！快松手！', W * 0.5, infoY + 21);
+      fillRoundRect(ctx, 26, infoY + 29, bw - 28, 8, 4, 'rgba(0,0,0,0.42)');
+      fillRoundRect(ctx, 26, infoY + 29, Math.max(6, (bw - 28) * remainRatio), 8, 4, isKnownFake ? '#fde047' : '#ffedd5');
+      infoY += 50;
+
+      ctx.strokeStyle = Math.floor(state.totalTime * 16) % 2 === 0 ? '#ef4444' : '#facc15';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, W - 8, playH - 8);
+    } else if (state.pptFlipWarnLeft > 0) {
+      fillRoundRect(ctx, 14, infoY, W - 28, 28, 14, '#be123c', '#fde047', 1.6);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('📊 PPT 翻页突击倒计时 ' + Math.ceil(state.pptFlipWarnLeft) + 's！准备装忙！', W * 0.5, infoY + 18);
+      infoY += 34;
+    } else if (state.activeEvent) {
+      const ev = state.activeEvent;
+      const bw = W - 28;
+      const sc = elasticScale(ev.elapsedSec || 0);
+      ctx.save();
+      ctx.translate(W * 0.5, infoY + 14);
+      ctx.scale(sc, sc);
+      ctx.translate(-W * 0.5, -(infoY + 14));
+      fillRoundRect(ctx, 14, infoY, bw, 28, 14, ev.color || '#dc2626', '#fef08a', 1.6);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      const headText = ev.inBuffer
+        ? ('⚠️ ' + Math.ceil(ev.bufferRemain) + 's后：' + ev.banner)
+        : (ev.banner + ' (' + Math.ceil(ev.remainSec) + 's)');
+      drawTextEllipsis(ctx, headText, W * 0.5, infoY + 18, bw - 20);
+      ctx.restore();
+      infoY += 34;
+      if (ev.id === 'reverse') {
+        ctx.strokeStyle = Math.floor(state.totalTime * 10) % 2 === 0 ? '#ef4444' : '#facc15';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3, 3, W - 6, playH - 6);
+      }
+    } else if (state.goldRushLeft > 0) {
+      fillRoundRect(ctx, 16, infoY, W - 32, 28, 14, '#d97706', '#fef08a', 1.4);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🧋 拼单黄金潮 ×3（剩余 ' + Math.ceil(state.goldRushLeft) + 's）', W * 0.5, infoY + 18);
+      infoY += 34;
+    } else if (state.bannerLeft > 0 && state.bannerText) {
+      const sc = elasticScale(state.bannerElapsed || 0);
+      ctx.save();
+      ctx.translate(W * 0.5, infoY + 14);
+      ctx.scale(sc, sc);
+      ctx.translate(-W * 0.5, -(infoY + 14));
+      fillRoundRect(ctx, 16, infoY, W - 32, 28, 14, state.bannerColor, '#fff', 1.2);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      drawTextEllipsis(ctx, state.bannerText, W * 0.5, infoY + 18, W - 48);
+      ctx.restore();
+      infoY += 34;
+    } else if (state.finalSprintActive) {
+      fillRoundRect(ctx, 16, infoY, W - 32, 28, 14, '#b91c1c', '#fef08a', 1.4);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🔥 17:30 下班冲刺！收益 ×2 · 老板高频回头', W * 0.5, infoY + 18);
+      infoY += 34;
+    } else if (state.afternoonTeaLeft > 0) {
+      fillRoundRect(ctx, 16, infoY, W - 32, 28, 14, '#0284c7', '#bae6fd', 1.4);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🧋 下午茶时间！收益 ×1.5（剩余 ' + Math.ceil(state.afternoonTeaLeft) + 's）', W * 0.5, infoY + 18);
+      infoY += 34;
+    }
+
+    if (state.canSkipTutorial) {
+      drawButton('skipTutorial', W - 150, infoY + 4, 138, 26, '⏭️ 跳过教学进第2关', '#059669', '#86efac', null, 10);
+    }
+
+    if (bossHere && state.bossState === 'STARE') {
+      ctx.strokeStyle = 'rgba(239, 35, 60, 0.92)';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(5, 5, W - 10, playH - 10);
+    }
+
+    // 至多 1 条极细次级情报条
+    if (state.bossPredictionText && state.bossState !== 'WARN') {
+      const isFake = state.bossPredictionText.indexOf('假动作') !== -1;
+      fillRoundRect(ctx, 34, infoY, W - 68, 22, 11, isFake ? 'rgba(2,132,199,0.9)' : 'rgba(220,38,38,0.9)', '#fff', 1);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+      drawTextEllipsis(ctx, state.bossPredictionText, W * 0.5, infoY + 15, W - 82);
+    }
+
+    // 中央大字闪现提示（按住！/ 松手！/ 极限装忙！）
+    if (state.centerCue && state.centerCue.remain > 0) {
+      const cc = state.centerCue;
+      const sc = elasticScale((cc.total || 0.9) - cc.remain);
+      ctx.save();
+      ctx.translate(W * 0.5, playH * 0.44);
+      ctx.scale(sc, sc);
+      ctx.font = 'bold 34px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeText(cc.text, 0, 0);
+      ctx.fillStyle = cc.color || '#fde047';
+      ctx.fillText(cc.text, 0, 0);
+      ctx.restore();
+    }
+
+    if (state.tutorialActive && !state.tutorialBannerDismissed && state.tutorialPrompt) {
+      const ty = playH - 84;
+      const bg = state.tutorialAction === 'RELEASE' ? '#dc2626' : (state.tutorialAction === 'HOLD' ? '#059669' : '#d97706');
+      fillRoundRect(ctx, 18, ty, W - 36, 52, 16, bg, '#fff', 2.2);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'center';
+      drawTextEllipsis(ctx, state.tutorialPrompt, W * 0.5, ty + 25, W - 52);
+      ctx.font = 'bold 11px sans-serif'; ctx.fillStyle = '#fef9c3';
+      ctx.fillText('新手保护：前 2 次被抓仅口头吓唬不扣命（已触发 ' + state.tutorialScaresUsed + '/' + state.tutorialFreeCatches + '）', W * 0.5, ty + 43);
+    }
+
+    // V2 主动整活大招槽（固定在 y = 172..222 安全区）
+    const uy = Math.max(radarY + 68, topY + 128);
+    if (carried.length > 0) {
+      const cw = Math.min(200, W - 102);
+      fillRoundRect(ctx, 12, uy, cw, 22, 11, 'rgba(15,23,42,0.84)', '#fbbf24', 1.1);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#fde68a'; ctx.font = 'bold 10px sans-serif';
+      drawTextEllipsis(ctx, '🎒 ' + carried.join(' · '), 20, uy + 14.5, cw - 16);
+    }
+
+    if (!state.tutorialActive) {
+      const ux = W - 78;
+      const uw = 66;
+      const uh = 50;
+      const ultPct = Math.max(0, Math.min(1, (state.ultEnergy || 0) / 100));
+      const isUltReady = ultPct >= 1 && !(state.ultActiveLeft > 0);
+      const isUltRunning = state.ultActiveLeft > 0;
+      const pulseCol = (isUltReady && Math.floor(state.totalTime * 6) % 2 === 0) ? '#FEF08A' : '#F59E0B';
+      fillRoundRect(
+        ctx, ux, uy, uw, uh, 14,
+        isUltRunning ? 'rgba(37, 99, 235, 0.90)' : (isUltReady ? 'rgba(217, 119, 6, 0.94)' : 'rgba(217, 119, 6, 0.82)'),
+        isUltReady ? pulseCol : (isUltRunning ? '#7dd3fc' : '#FEF08A'),
+        isUltReady ? 2.2 : 1.3
+      );
+      ctx.textAlign = 'center';
+      if (isUltRunning) {
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(state.ultActiveId === 'blue_screen' ? '💻蓝屏' : '🛵外卖', ux + uw * 0.5, uy + 21);
+        ctx.fillStyle = '#fde047'; ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(Math.ceil(state.ultActiveLeft) + 's', ux + uw * 0.5, uy + 39);
+      } else if (isUltReady) {
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif';
+        ctx.fillText('⚡ 整活!', ux + uw * 0.5, uy + 22);
+        ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 10px sans-serif';
+        ctx.fillText('点击放招', ux + uw * 0.5, uy + 39);
+        addHit('openUltModal', ux, uy, uw, uh);
+      } else {
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif';
+        ctx.fillText('⚡ 大招', ux + uw * 0.5, uy + 20);
+        ctx.fillStyle = '#FEF3C7'; ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(Math.floor(ultPct * 100) + '%', ux + uw * 0.5, uy + 38);
+      }
+    }
+
+    // 假装蓝屏大招视觉贴纸（轻遮罩不挡按钮）
+    if (state.ultActiveLeft > 0 && state.ultActiveId === 'blue_screen') {
+      fillRoundRect(ctx, 14, playH - 96, 174, 46, 12, 'rgba(29, 78, 216, 0.90)', '#93c5fd', 1.6);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(':( 假装电脑蓝屏中…', 24, playH - 76);
+      ctx.fillStyle = '#bfdbfe'; ctx.font = '10px sans-serif';
+      ctx.fillText('老板呆住 · 无伤双倍 (' + Math.ceil(state.ultActiveLeft) + 's)', 24, playH - 59);
+    }
+
+    const z0Name = lv.zone0Name || '工位';
+    if (state.zone === 3 && state.pocketCash >= 10 && !state.rawPressing) {
+      fillRoundRect(ctx, W * 0.5 - 108, playH - 36, 216, 28, 14, '#059669', '#a7f3d0', 1.4);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🏃 携 ¥' + Math.floor(state.pocketCash) + ' 回' + z0Name + '落袋', W * 0.5, playH - 18);
+      addHit('extract', W * 0.5 - 108, playH - 36, 216, 28);
+    }
+
+    // ==================== 下方固定四区域按钮栏 ====================
+    const dockH = H - playH;
+    fillRoundRect(ctx, 0, playH, W, dockH, 0, '#0f172a', 'rgba(255,255,255,0.16)', 1.5);
+
+    const usableH = dockH - layout.safeBottom;
+    ctx.fillStyle = state.rawPressing ? '#fbbf24' : '#94a3b8';
+    ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    const dockHint = !state.zonesUnlocked
+      ? '🔒 第 1 关工位特训 · 通关解锁 3 大新摸鱼区'
+      : '👇 直接点击切换区域（自动装忙·丝滑转场）';
+    ctx.fillText(dockHint, W * 0.5, playH + 19);
+
+    const btnY = playH + 28;
+    const btnH = Math.max(56, Math.min(84, usableH - 34));
+
+    if (!state.zonesUnlocked) {
+      const previewCards = [
+        { zone: 1, bgKey: 'bg_colleague', title: '🤝 同事区挡枪', sub: '第2关解锁' },
+        { zone: 2, bgKey: 'bg_pantry', title: '☕ 茶水间听瓜', sub: '第2关解锁' },
+        { zone: 3, bgKey: 'bg_rest', title: '🛋️ 休息区撸猫', sub: '第2关解锁' }
+      ];
+      const gap = 8;
+      const cw = (W - 24 - gap * 2) / 3;
+      previewCards.forEach(function (card, idx) {
+        const cx = 12 + idx * (cw + gap);
+        fillRoundRect(ctx, cx, btnY, cw, btnH, 14, '#0f172a', 'rgba(148,163,184,0.45)', 1.2);
+        ctx.save();
+        roundRectPath(ctx, cx + 1, btnY + 1, cw - 2, btnH - 2, 13);
+        ctx.clip();
+        ctx.globalAlpha = 0.36;
+        drawCoverImage(ctx, assets[card.bgKey], cx, btnY, cw, btnH);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
+        ctx.fillRect(cx, btnY, cw, btnH);
+        ctx.restore();
+
+        ctx.textAlign = 'center';
+        ctx.font = '15px sans-serif';
+        ctx.fillText('🔒', cx + cw * 0.5, btnY + btnH * 0.34);
+        ctx.fillStyle = '#fde68a'; ctx.font = 'bold 10px sans-serif';
+        ctx.fillText(card.sub, cx + cw * 0.5, btnY + btnH * 0.58);
+        ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 11px sans-serif';
+        drawTextEllipsis(ctx, card.title, cx + cw * 0.5, btnY + btnH * 0.82, cw - 8);
+        addHit('zone', cx, btnY, cw, btnH, card.zone);
+      });
+    } else {
+      const gap = 8;
+      const zw = (W - 24 - gap * 3) / 4;
+      ZONES.forEach(function (z, i) {
+        const zx = 12 + i * (zw + gap);
+        const isActive = state.zone === i;
+        const bossAt = state.bossZone === i;
+        const intelTarget = (state.fakeoutRadarActive || state.predictCharges > 0 || state.intelLeft > 0) && state.bossNextZone === i;
+        const lockedPress = state.rawPressing;
+        const zLabel = i === 0 ? (lv.zone0Name || z.name) : z.name;
+        ctx.save();
+        if (lockedPress && !isActive) ctx.globalAlpha = 0.55;
+        fillRoundRect(
+          ctx, zx, btnY, zw, btnH, 16,
+          isActive ? '#10B981' : 'rgba(30,41,59,0.92)',
+          isActive ? '#A7F3D0' : (intelTarget ? '#38bdf8' : 'rgba(255,255,255,0.18)'),
+          isActive ? 2.2 : 1.2
+        );
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '20px sans-serif';
+        ctx.fillText(z.icon, zx + zw * 0.5, btnY + btnH * 0.36);
+        ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 13px sans-serif';
+        drawTextEllipsis(ctx, zLabel, zx + zw * 0.5, btnY + btnH * 0.64, zw - 6);
+        ctx.fillStyle = isActive ? '#ECFDF5' : '#94a3b8'; ctx.font = '10px sans-serif';
+        drawTextEllipsis(ctx, z.shortTag, zx + zw * 0.5, btnY + btnH * 0.86, zw - 8);
+        if (bossAt) {
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath(); ctx.arc(zx + zw - 10, btnY + 10, 5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        addHit('zone', zx, btnY, zw, btnH, i);
+      });
+    }
+  }
+
+  // ==================== 18:00「光速打卡下班」高光演出动画 ====================
+  function drawOffworkAnimOverlay(state, lv, W, H, playH) {
+    const oa = state.offworkAnim;
+    if (!oa) return;
+    const t = oa.elapsed;
+    const bossProf = BOSS_PROFILES[lv.bossKey] || BOSS_PROFILES.laowu;
+
+    // 漫天礼花纸屑
+    ctx.save();
+    oa.confetti.forEach(function (c) {
+      ctx.save();
+      ctx.translate(c.x * W, c.y * H);
+      ctx.rotate(c.rot);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-c.size * 0.5, -c.size * 0.3, c.size, c.size * 0.6);
+      ctx.restore();
+    });
+    ctx.restore();
+
+    // 0.0s - 0.9s：金色弹性横幅
+    if (t < 1.2) {
+      const sc = elasticScale(t);
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.20);
+      ctx.scale(sc, sc);
+      ctx.translate(-W * 0.5, -H * 0.20);
+      fillRoundRect(ctx, 22, H * 0.20 - 28, W - 44, 56, 20, '#d97706', '#fef08a', 2.5);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🎉 18:00 到点！光速撤退！', W * 0.5, H * 0.20 + 7);
+      ctx.restore();
+    }
+
+    // 老板气急败坏留在左侧原地
+    const bossX = W * 0.20;
+    const bossY = playH * 0.80;
+    drawContactShadow(ctx, bossX, bossY, 32, 9);
+    drawSpriteBottom(ctx, assets[bossProf.frontKey], bossX, bossY, 114);
+    drawSpeechBubble(ctx, oa.bossQuote, bossX + 18, bossY - 116, '#dc2626', '#fef08a', '#fff', 190);
+
+    // 右侧卡通打卡机（prop_punch_clock.png，带绿色打卡光晕兜底）
+    const clockX = W - 46;
+    const clockY = playH * 0.80;
+    const clockGlow = ctx.createRadialGradient(clockX, clockY - 38, 6, clockX, clockY - 38, 48);
+    clockGlow.addColorStop(0, 'rgba(77, 255, 158, 0.48)');
+    clockGlow.addColorStop(1, 'rgba(77, 255, 158, 0)');
+    ctx.fillStyle = clockGlow;
+    ctx.beginPath(); ctx.arc(clockX, clockY - 38, 48, 0, Math.PI * 2); ctx.fill();
+    if (!drawSpriteBottom(ctx, assets.prop_punch_clock, clockX, clockY, 84)) {
+      fillRoundRect(ctx, clockX - 24, clockY - 76, 48, 76, 10, '#1e293b', '#4dff9e', 2);
+      ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('18:00', clockX, clockY - 46);
+      ctx.fillText('打卡机', clockX, clockY - 22);
+    }
+
+    // 0.9s - 2.2s：主角换上 char_malou_offwork.png 带白色速度线从左跳冲到右
+    if (t >= 0.7) {
+      const p = Math.min(1, (t - 0.7) / 1.3);
+      const mx = 40 + p * (W - 76);
+      const my = playH * 0.84 - Math.abs(Math.sin(p * Math.PI * 3)) * 28;
+
+      // 白色漫画速度线
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 4; i++) {
+        const ly = my - 88 + i * 22;
+        ctx.beginPath();
+        ctx.moveTo(mx - 42 - i * 12, ly);
+        ctx.lineTo(mx - 95 - i * 16, ly);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      drawContactShadow(ctx, mx, playH * 0.84, 34, 9);
+      drawSpriteBottom(ctx, assets.char_malou_offwork, mx, my, 128);
+      drawSpeechBubble(ctx, '拜拜了您嘞！明天再摸！', Math.min(mx, W - 96), my - 130, '#059669', '#fef08a', '#fff', 170, W);
+
+      if (lv.id === 6) {
+        drawSpriteBottom(ctx, assets.char_badge_run, Math.min(W - 30, mx + 52), my + 6, 62);
+      }
+    }
+
+    // 1.7s 后盖出绿色大印章「✅ 18:00 打卡下班！」
+    if (t >= 1.7) {
+      const sc2 = elasticScale(t - 1.7);
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.36);
+      ctx.scale(sc2, sc2);
+      ctx.rotate(-0.08);
+      fillRoundRect(ctx, -134, -30, 268, 60, 14, 'rgba(6, 78, 59, 0.94)', '#4dff9e', 3.5);
+      ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 24px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('✅ 18:00 打卡下班！', 0, 9);
+      ctx.restore();
+    }
+
+    // 2.2s - 2.6s 平滑淡入结算过渡
+    if (t >= 2.2) {
+      const fade = Math.min(1, (t - 2.2) / 0.4);
+      ctx.fillStyle = 'rgba(7, 10, 18, ' + (fade * 0.72).toFixed(2) + ')';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    if (t >= (oa.skipLock || 0.8)) {
+      ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('👆 点击屏幕直接查看工资条', W * 0.5, H - layout.safeBottom - 20);
+    }
+  }
+
+  // ==================== 「同事茶话会」二选一互动弹窗 ====================
+  function drawNpcChatModal(state, W, H) {
+    const chat = state.activeNpcChat;
+    if (!chat) return;
+    const locked = state.popupLockTimer > 0;
+    const m = drawModalFrame(
+      W, H,
+      '💬 同事茶话会 · ' + chat.npc.name,
+      locked ? '⏳ 防误触保护中，请先看清对话再选择…' : '✅ 游戏时钟已暂停，选一个回应！'
+    );
+
+    const pSize = 92;
+    const px = m.mx + 18;
+    const py = m.my + 74;
+    fillRoundRect(ctx, px, py, pSize, pSize, 16, 'rgba(30,41,59,0.9)', '#38bdf8', 1.5);
+    drawSpriteBottom(ctx, assets[chat.npc.spriteKey], px + pSize * 0.5, py + pSize - 4, pSize - 8);
+
+    fillRoundRect(ctx, px + pSize + 10, py, m.mw - pSize - 46, pSize, 14, 'rgba(15,23,42,0.85)', '#64748b', 1.2);
+    ctx.fillStyle = '#fef08a'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+    drawWrappedText(ctx, chat.dialogue.prompt, px + pSize + 10 + (m.mw - pSize - 46) * 0.5, py + pSize * 0.5, m.mw - pSize - 66, 20, 4);
+
+    // 默契度条（Lv.0 -> Lv.3，绝不自动超时关闭）
+    const bLv = chat.bondLv || 0;
+    const cdY = m.my + 174;
+    fillRoundRect(ctx, m.mx + 18, cdY, m.mw - 36, 22, 11, 'rgba(15,23,42,0.88)', bLv >= 3 ? '#fde047' : '#f472b6', 1.2);
+    ctx.fillStyle = '#fbcfe8'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    const passiveDesc = chat.npc.bondPassive || '聊天提升默契度';
+    drawTextEllipsis(ctx, '💗 当前默契 Lv.' + bLv + '/3 · ' + passiveDesc, W * 0.5, cdY + 15, m.mw - 52);
+
+    chat.dialogue.options.forEach(function (opt, i) {
+      const y = m.my + 206 + i * 106;
+      ctx.save();
+      if (locked) ctx.globalAlpha = 0.68;
+      fillRoundRect(ctx, m.mx + 18, y, m.mw - 36, 92, 16, 'rgba(30,41,59,0.95)', locked ? '#64748b' : '#4dff9e', 1.8);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 15px sans-serif';
+      drawTextEllipsis(ctx, (i === 0 ? '🅰️ ' : '🅱️ ') + opt.label, m.mx + 32, y + 36, m.mw - 64);
+      ctx.fillStyle = opt.cost > 0 ? '#fde68a' : '#a7f3d0';
+      ctx.font = 'bold 12px sans-serif';
+      drawTextEllipsis(ctx, opt.desc, m.mx + 32, y + 66, m.mw - 64);
+      ctx.restore();
+      addHit('pickNpcChat', m.mx + 18, y, m.mw - 36, 92, i);
+    });
+  }
+
+  function drawLunchChoiceModal(state, W, H) {
+    const locked = state.popupLockTimer > 0;
+    const mw = W - 28;
+    const mh = 436;
+    const mx = 14;
+    const my = layout.safeTop + (H - layout.safeTop - layout.safeBottom - mh) * 0.5;
+    ctx.fillStyle = 'rgba(7, 10, 18, 0.78)';
+    ctx.fillRect(0, 0, W, H);
+    fillRoundRect(ctx, mx, my, mw, mh, 22, '#1E293B', '#FACC15', 2.6);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FACC15'; ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('🍱 12:00 午休干饭时间到！', W * 0.5, my + 40);
+    ctx.fillStyle = locked ? '#fbbf24' : '#e2e8f0'; ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(locked ? '⏳ 防误触保护中，请看清选项再决定…' : '老板去食堂了，12:00–14:00 零抓包自由活动！', W * 0.5, my + 66);
+
+    const cardThemes = [
+      { bg: '#B45309', border: '#FDE047' },
+      { bg: '#BE185D', border: '#F9A8D4' },
+      { bg: '#0369A1', border: '#7DD3FC' }
+    ];
+    const choices = state.lunchChoices || [];
+    choices.forEach(function (c, i) {
+      const y = my + 90 + i * 108;
+      const th = cardThemes[i % cardThemes.length];
+      ctx.save();
+      if (locked) ctx.globalAlpha = 0.72;
+      fillRoundRect(ctx, mx + 16, y, mw - 32, 94, 16, th.bg, locked ? '#94a3b8' : th.border, 2.0);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 17px sans-serif';
+      drawTextEllipsis(ctx, c.ico + ' ' + c.title, mx + 32, y + 38, mw - 64);
+      ctx.fillStyle = '#FEF9C3'; ctx.font = 'bold 12.5px sans-serif';
+      drawTextEllipsis(ctx, c.desc, mx + 32, y + 68, mw - 64);
+      ctx.restore();
+      addHit('pickLunchChoice', mx + 16, y, mw - 32, 94, i);
+    });
+  }
+
+  // ==================== 极简大气大厅 ====================
+  function drawMenuOverlay(state, storage, W, H) {
+    const save = storage.get();
+    const lv = LEVELS[state.levelIdx];
+    const compact = H < 740;
+    const topY = layout.safeTop + 8;
+
+    // 1. 顶部极简状态栏（静音 + 合并资产花名胶囊 + 角落微标版本号）
+    fillRoundRect(ctx, 14, topY, 30, 30, 15, 'rgba(15, 23, 42, 0.78)', 'rgba(255, 255, 255, 0.18)', 1.2);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(state.muted ? '🔇' : '🔊', 29, topY + 20);
+    addHit('toggleMute', 14, topY, 30, 30);
+
+    const nickMaxW = Math.max(120, Math.min(226, layout.capsuleLeft - 60));
+    fillRoundRect(ctx, 52, topY, nickMaxW, 30, 15, 'rgba(15, 23, 42, 0.78)', 'rgba(255, 255, 255, 0.16)', 1.2);
+    ctx.fillStyle = '#FEF3C7';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    const walletStr = '¥' + Math.floor(save.walletCoins || 0);
+    const titleStr = save.highestTitle || '带薪萌新';
+    drawTextEllipsis(
+      ctx,
+      '🐒 ' + walletStr + ' · ' + titleStr + ' · ' + state.playerName,
+      52 + nickMaxW * 0.5,
+      topY + 19,
+      nickMaxW - 14
+    );
+    addHit('openNameModal', 52, topY, nickMaxW, 30);
+
+    // 轻量化版本号小标（保留 5 连点调试面板）
+    fillRoundRect(ctx, 14, topY + 36, 48, 18, 9, 'rgba(15, 23, 42, 0.42)', 'rgba(255, 255, 255, 0.10)', 1);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+    ctx.font = 'bold 9px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('v' + GAME_META.version, 38, topY + 48.5);
+    addHit('tapVersion', 14, topY + 36, 48, 18);
+
+    // 2. 双行 3D 卡通立体主标题
+    function draw3DTitleLine(text, cx, cy, fontSize) {
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.textAlign = 'center';
+      ctx.font = '900 ' + fontSize + 'px "PingFang SC", "Microsoft YaHei", sans-serif';
+
+      ctx.strokeStyle = '#451A03';
+      ctx.lineWidth = 11;
+      ctx.strokeText(text, cx, cy + 5);
+      ctx.fillStyle = '#451A03';
+      ctx.fillText(text, cx, cy + 5);
+
+      ctx.strokeStyle = '#5C2408';
+      ctx.lineWidth = 9;
+      ctx.strokeText(text, cx, cy);
+
+      const tGrad = ctx.createLinearGradient(0, cy - fontSize * 0.85, 0, cy + 4);
+      tGrad.addColorStop(0, '#FFFBEB');
+      tGrad.addColorStop(0.5, '#FDE047');
+      tGrad.addColorStop(1, '#F59E0B');
+      ctx.fillStyle = tGrad;
+      ctx.fillText(text, cx, cy);
+      ctx.restore();
+    }
+
+    const titleFont = compact ? 38 : 44;
+    const lineGap = compact ? 42 : 48;
+    const titleY1 = topY + (compact ? 74 : 90);
+    const titleY2 = titleY1 + lineGap;
+    draw3DTitleLine('按住摸鱼', W * 0.5, titleY1, titleFont);
+    draw3DTitleLine('松手装忙', W * 0.5, titleY2, titleFont);
+
+    // 标题两侧呼吸闪耀暖金星芒
+    const titleSparkles = [
+      { x: W * 0.14, y: titleY1 + 14, s: 14, p: 0.0 },
+      { x: W * 0.86, y: titleY1 - 10, s: 16, p: 1.7 },
+      { x: W * 0.84, y: titleY2 + 6, s: 11, p: 3.1 }
+    ];
+    titleSparkles.forEach(function (sp) {
+      const a = 0.55 + 0.45 * Math.sin(state.totalTime * 3.2 + sp.p);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#FDE047';
+      ctx.strokeStyle = '#78350F';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(sp.x, sp.y - sp.s);
+      ctx.quadraticCurveTo(sp.x, sp.y, sp.x + sp.s, sp.y);
+      ctx.quadraticCurveTo(sp.x, sp.y, sp.x, sp.y + sp.s);
+      ctx.quadraticCurveTo(sp.x, sp.y, sp.x - sp.s, sp.y);
+      ctx.quadraticCurveTo(sp.x, sp.y, sp.x, sp.y - sp.s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // 3. 预先计算底部悬浮交互区坐标，保证主角下摆自然贴合在选关胶囊后方
+    const bottomPad = Math.max(12, layout.safeBottom);
+    const navH = compact ? 60 : 68;
+    const navY = H - bottomPad - navH;
+    const buffH = 28;
+    const buffY = navY - buffH - (compact ? 8 : 12);
+    const startH = compact ? 58 : 64;
+    const startY = buffY - startH - (compact ? 10 : 12);
+    const selH = 34;
+    const selY = startY - selH - (compact ? 10 : 12);
+
+    const titleBottom = titleY2 + 16;
+    const availH = Math.max(118, selY - titleBottom);
+    const heroSize = Math.max(152, Math.min(242, availH * 1.12));
+    const floatY = Math.sin(state.totalTime * 2.2) * 4;
+    const heroBottomY = selY + 14 + floatY;
+
+    drawSpriteBottom(ctx, assets.char_malou_lobby || assets.char_malou_slack, W * 0.5, heroBottomY, heroSize, false);
+    drawSpeechBubble(
+      ctx,
+      '按住摸鱼 · 松手装忙',
+      Math.min(W - 84, W * 0.5 + heroSize * 0.34),
+      heroBottomY - heroSize * 0.78,
+      '#FFFBEB',
+      '#5C2408',
+      '#451A03',
+      152,
+      W
+    );
+
+    // 4. 选关胶囊（◀ 第X关 ▶，点击中间打开选关弹窗）
+    const selX = 30;
+    const selW = W - 60;
+    const st = save.stars[lv.id] || 0;
+    const starStr = '★'.repeat(st) + '☆'.repeat(3 - st);
+    fillRoundRect(ctx, selX, selY, selW, selH, 17, 'rgba(15, 23, 42, 0.82)', 'rgba(253, 224, 71, 0.45)', 1.2);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FDE68A';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText('◀', selX + 20, selY + 21.5);
+    ctx.fillText('▶', selX + selW - 20, selY + 21.5);
+    addHit('prevLevel', selX, selY, 40, selH);
+    addHit('nextLevelSelect', selX + selW - 40, selY, 40, selH);
+
+    const midText = '第' + lv.id + '关 · ' + lv.name + '  ';
+    ctx.font = 'bold 12px sans-serif';
+    const midW = ctx.measureText(midText).width;
+    const starW = ctx.measureText(starStr).width;
+    const maxMidW = selW - 92;
+    if (midW + starW <= maxMidW) {
+      const startTextX = W * 0.5 - (midW + starW) * 0.5;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillText(midText, startTextX, selY + 21.5);
+      ctx.fillStyle = '#FACC15';
+      ctx.fillText(starStr, startTextX + midW, selY + 21.5);
+    } else {
+      ctx.fillStyle = '#F8FAFC';
+      drawTextEllipsis(ctx, midText + starStr, W * 0.5, selY + 21.5, maxMidW);
+    }
+    addHit('openLevels', selX + 40, selY, selW - 80, selH);
+
+    // 5. 立体翡翠绿【开始上班】主按钮
+    const startX = 40;
+    const startW = W - 80;
+    fillRoundRect(ctx, startX, startY + 5, startW, startH, 18, 'rgba(0, 0, 0, 0.38)');
+    fillRoundRect(ctx, startX, startY + 4, startW, startH, 18, '#047857');
+    const btnGrad = ctx.createLinearGradient(0, startY, 0, startY + startH);
+    btnGrad.addColorStop(0, '#34D399');
+    btnGrad.addColorStop(0.55, '#10B981');
+    btnGrad.addColorStop(1, '#059669');
+    fillRoundRect(ctx, startX, startY, startW, startH, 18, btnGrad, 'rgba(167, 243, 208, 0.78)', 1.4);
+
+    ctx.save();
+    roundRectPath(ctx, startX + 3, startY + 2, startW - 6, startH * 0.42, 14);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.textAlign = 'center';
+    ctx.font = '900 23px sans-serif';
+    ctx.fillStyle = 'rgba(6, 78, 59, 0.55)';
+    ctx.fillText('开始上班', W * 0.5, startY + (compact ? 29 : 31) + 1.5);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText('开始上班', W * 0.5, startY + (compact ? 29 : 31));
+    ctx.fillStyle = '#D1FAE5';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('目标 ¥' + lv.target + ' · 约' + lv.duration + '秒', W * 0.5, startY + (compact ? 48 : 51));
+    addHit('startGame', startX, startY, startW, startH);
+
+    // 6. 折叠式开局免费增益 + 无尽狂飙双轻胶囊
+    const selectedBuff = state.pendingOpeningBuff
+      ? OPENING_BUFFS.find(function (b) { return b.id === state.pendingOpeningBuff; })
+      : null;
+    const endlessUnlocked = (save.unlockedLevel || 1) >= 4;
+    const pillGap = 10;
+    const pillTotalW = W - 44;
+    const leftW = Math.floor((pillTotalW - pillGap) * 0.52);
+    const rightW = pillTotalW - pillGap - leftW;
+    const leftX = 22;
+    const rightX = leftX + leftW + pillGap;
+
+    fillRoundRect(
+      ctx, leftX, buffY, leftW, buffH, 14,
+      selectedBuff ? 'rgba(14, 116, 144, 0.85)' : 'rgba(15, 23, 42, 0.76)',
+      selectedBuff ? 'rgba(125, 211, 252, 0.65)' : 'rgba(255, 255, 255, 0.18)', 1.2
+    );
+    ctx.textAlign = 'center';
+    ctx.fillStyle = selectedBuff ? '#E0F2FE' : '#E2E8F0';
+    ctx.font = 'bold 11px sans-serif';
+    drawTextEllipsis(
+      ctx,
+      selectedBuff ? ('✅ ' + selectedBuff.name) : '🎬 开局免费增益',
+      leftX + leftW * 0.5, buffY + 18, leftW - 12
+    );
+    addHit('openBuffModal', leftX, buffY, leftW, buffH);
+
+    fillRoundRect(
+      ctx, rightX, buffY, rightW, buffH, 14,
+      endlessUnlocked ? 'rgba(180, 83, 9, 0.86)' : 'rgba(15, 23, 42, 0.72)',
+      endlessUnlocked ? 'rgba(251, 191, 36, 0.72)' : 'rgba(255, 255, 255, 0.14)', 1.2
+    );
+    ctx.fillStyle = endlessUnlocked ? '#FEF3C7' : '#94A3B8';
+    ctx.font = 'bold 11px sans-serif';
+    drawTextEllipsis(
+      ctx,
+      endlessUnlocked ? '🔥 无尽狂飙' : '🔒 无尽(3关开)',
+      rightX + rightW * 0.5, buffY + 18, rightW - 12
+    );
+    addHit('startEndless', rightX, buffY, rightW, buffH);
+
+    // 7. 4 格通透玻璃底部导航栏（去重：去掉重复选关卡格）
+    const dailyState = storage.getDailyTasks();
+    const navGap = 10;
+    const navMargin = 18;
+    const navW = (W - navMargin * 2 - navGap * 3) / 4;
+    const navItems = [
+      { id: 'openGear', ico: '🎒', label: '装备库', dot: false },
+      { id: 'openDaily', ico: '📋', label: '每日任务', dot: !dailyState.allDone },
+      { id: 'openWardrobe', ico: '👑', label: '称号皮肤', dot: false },
+      { id: 'openRank', ico: '🏆', label: '排行榜', dot: false }
+    ];
+    navItems.forEach(function (item, i) {
+      const nx = navMargin + i * (navW + navGap);
+      const navGrad = ctx.createLinearGradient(0, navY, 0, navY + navH);
+      navGrad.addColorStop(0, 'rgba(30, 46, 74, 0.78)');
+      navGrad.addColorStop(1, 'rgba(15, 23, 42, 0.88)');
+      fillRoundRect(ctx, nx, navY, navW, navH, 16, navGrad, 'rgba(255, 255, 255, 0.22)', 1.3);
+
+      ctx.save();
+      roundRectPath(ctx, nx + 2, navY + 2, navW - 4, navH * 0.34, 14);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.fill();
+      ctx.restore();
+
+      ctx.textAlign = 'center';
+      ctx.font = '22px sans-serif';
+      ctx.fillText(item.ico, nx + navW * 0.5, navY + (compact ? 29 : 33));
+      ctx.fillStyle = '#F1F5F9';
+      ctx.font = 'bold 11px sans-serif';
+      drawTextEllipsis(ctx, item.label, nx + navW * 0.5, navY + (compact ? 49 : 54), navW - 8);
+      if (item.dot) {
+        ctx.fillStyle = '#EF4444';
+        ctx.beginPath();
+        ctx.arc(nx + navW - 10, navY + 11, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      addHit(item.id, nx, navY, navW, navH);
+    });
+  }
+
+  // ==================== 开局免费增益选择弹窗 ====================
+  function drawOpeningBuffModal(state, W, H) {
+    ctx.fillStyle = 'rgba(8, 13, 26, 0.78)';
+    ctx.fillRect(0, 0, W, H);
+
+    const mw = Math.min(346, W - 28);
+    const mh = 326;
+    const mx = (W - mw) * 0.5;
+    const my = (H - mh) * 0.5;
+    fillRoundRect(ctx, mx, my, mw, mh, 22, 'rgba(15, 23, 42, 0.94)', 'rgba(255, 255, 255, 0.18)', 1.5);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#FEF3C7';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText('🎬 开局免费增益（选填）', W * 0.5, my + 34);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px sans-serif';
+    ctx.fillText('看激励视频二选一，本局免费生效（可随时取消）', W * 0.5, my + 56);
+
+    OPENING_BUFFS.forEach(function (b, i) {
+      const cy = my + 74 + i * 94;
+      const selected = state.pendingOpeningBuff === b.id;
+      fillRoundRect(
+        ctx,
+        mx + 16,
+        cy,
+        mw - 32,
+        82,
+        14,
+        selected ? 'rgba(14, 116, 144, 0.36)' : 'rgba(30, 41, 59, 0.90)',
+        selected ? '#38bdf8' : 'rgba(255, 255, 255, 0.14)',
+        1.4
+      );
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 14px sans-serif';
+      drawTextEllipsis(ctx, b.ico + ' ' + b.name, mx + 28, cy + 26, mw - 156);
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = '11px sans-serif';
+      drawTextEllipsis(ctx, b.desc, mx + 28, cy + 48, mw - 64);
+
+      drawButton(
+        selected ? 'clearOpeningBuff' : 'pickOpeningBuff',
+        mx + mw - 124,
+        cy + 14,
+        96,
+        30,
+        selected ? '✅ 取消' : '🎬 免费领',
+        selected ? '#0284c7' : '#10b981',
+        selected ? '#7dd3fc' : '#6ee7b7',
+        b.id,
+        11
+      );
+    });
+
+    drawButton('closeModal', mx + 24, my + mh - 56, mw - 48, 42, '返回首页', '#334155', 'rgba(255,255,255,0.22)', null, 14);
+  }
+
+  // ==================== 被抓漫画分镜定格特写（多行自动换行） ====================
+  function drawCatchFreezeModal(state, W, H) {
+    const cf = state.catchFreeze;
+    if (!cf) return;
+    ctx.fillStyle = 'rgba(10, 15, 28, 0.80)';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.28)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 16; i++) {
+      const ang = (Math.PI * 2 * i) / 16;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5 + Math.cos(ang) * 70, H * 0.44 + Math.sin(ang) * 70);
+      ctx.lineTo(W * 0.5 + Math.cos(ang) * W, H * 0.44 + Math.sin(ang) * W);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    const sc = elasticScale(cf.elapsedSec || 0);
+    const mw = W - 30;
+    const mx = 15;
+    const my = H * 0.21;
+    ctx.save();
+    ctx.translate(W * 0.5, my + 170);
+    ctx.scale(sc, sc);
+    ctx.translate(-W * 0.5, -(my + 170));
+
+    fillRoundRect(ctx, mx, my, mw, 342, 22, '#1e293b', '#ef4444', 3);
+
+    ctx.textAlign = 'center';
+    fillRoundRect(ctx, W * 0.5 - 98, my - 16, 196, 32, 16, cf.isTutorialScare ? '#f59e0b' : '#dc2626', '#fff', 2);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif';
+    ctx.fillText(cf.isTutorialScare ? '😱 老板口头吓唬！' : ('🚨 社死抓包特写 (' + cf.caughtCount + '/3)'), W * 0.5, my + 5);
+
+    const paneW = (mw - 48) * 0.5;
+    const paneH = 144;
+    const leftX = mx + 18;
+    const rightX = mx + mw - 18 - paneW;
+    const paneY = my + 30;
+
+    fillRoundRect(ctx, leftX, paneY, paneW, paneH, 14, '#7f1d1d', '#fca5a5', 2);
+    ctx.save();
+    roundRectPath(ctx, leftX + 2, paneY + 2, paneW - 4, paneH - 4, 12); ctx.clip();
+    drawCoverImage(ctx, assets[cf.bossAngryKey || 'boss_angry'] || assets.boss_angry, leftX, paneY, paneW, paneH);
+    ctx.restore();
+    fillRoundRect(ctx, leftX + 8, paneY + paneH - 24, paneW - 16, 20, 10, 'rgba(127,29,29,0.88)');
+    ctx.fillStyle = '#fecaca'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    drawTextEllipsis(ctx, cf.bossName, leftX + paneW * 0.5, paneY + paneH - 10, paneW - 22);
+
+    fillRoundRect(ctx, rightX, paneY, paneW, paneH, 14, '#0f172a', '#7dd3fc', 2);
+    ctx.save();
+    roundRectPath(ctx, rightX + 2, paneY + 2, paneW - 4, paneH - 4, 12); ctx.clip();
+    drawCoverImage(ctx, assets.malou_panic, rightX, paneY, paneW, paneH);
+    ctx.restore();
+    fillRoundRect(ctx, rightX + 8, paneY + paneH - 24, paneW - 16, 20, 10, 'rgba(15,23,42,0.88)');
+    ctx.fillStyle = '#bae6fd'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('💦 吗喽社死', rightX + paneW * 0.5, paneY + paneH - 10);
+
+    fillRoundRect(ctx, W * 0.5 - 20, paneY + paneH * 0.5 - 18, 40, 36, 18, '#facc15', '#111827', 2);
+    ctx.fillStyle = '#111827'; ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('VS', W * 0.5, paneY + paneH * 0.5 + 6);
+
+    fillRoundRect(ctx, mx + 18, my + 186, mw - 36, 102, 14, '#fef3c7', '#f59e0b', 1.8);
+    ctx.fillStyle = '#78350f'; ctx.font = 'bold 15px sans-serif';
+    drawWrappedText(ctx, cf.quote, W * 0.5, cf.fineAmount > 0 ? (my + 225) : (my + 237), mw - 60, 21, 3);
+    if (cf.fineAmount > 0) {
+      fillRoundRect(ctx, W * 0.5 - 106, my + 260, 212, 22, 11, '#dc2626', '#fef08a', 1.2);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('💸 考勤罚款额外扣薪 -¥' + cf.fineAmount, W * 0.5, my + 275);
+    }
+
+    const canTap = (cf.elapsedSec || 0) >= (cf.lockSec || 0.6);
+    ctx.fillStyle = canTap ? '#4dff9e' : '#94a3b8';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText(canTap ? ('👆 点击屏幕继续（' + cf.remainSec.toFixed(1) + 's）') : '定格特写中…', W * 0.5, my + 318);
+
+    ctx.restore();
+  }
+
+  function drawReviveModal(state, W, H) {
+    ctx.fillStyle = 'rgba(7,10,18,0.84)';
+    ctx.fillRect(0, 0, W, H);
+    const mw = W - 36;
+    const mx = 18;
+    const my = H * 0.24;
+    fillRoundRect(ctx, mx, my, mw, 310, 22, '#0f172a', '#ef4444', 2.5);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fca5a5'; ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('⚠️ HR / 老板约谈警告', W * 0.5, my + 44);
+    ctx.fillStyle = '#e2e8f0'; ctx.font = '14px sans-serif';
+    ctx.fillText('已经被抓满 3 次！当前工资 ¥' + Math.floor(state.salary), W * 0.5, my + 82);
+    ctx.fillStyle = '#fde68a'; ctx.font = 'bold 13px sans-serif';
+    ctx.fillText('看一次激励视频可原地清零被抓次数，继续冲向 18:00！', W * 0.5, my + 112);
+
+    const locked = state.popupLockTimer > 0;
+    if (locked) {
+      ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('⏳ 防误触保护中，请看清选项…', W * 0.5, my + 136);
+    }
+
+    drawButton(
+      'reviveAd', mx + 22, my + 152, mw - 44, 54,
+      locked ? '⏳ 按钮就绪中…' : '🎬 看广告原地复活（清零被抓次数）',
+      locked ? '#334155' : '#10b981', locked ? '#64748b' : '#86efac', null, 15
+    );
+    drawButton('declineRevive', mx + 22, my + 222, mw - 44, 44, '认栽结算', '#334155', '#64748b', null, 14);
+  }
+
+  function drawResultModal(state, storage, W, H) {
+    const save = storage.get();
+    const lv = LEVELS[state.levelIdx];
+    const m = drawModalFrame(
+      W, H,
+      state.endlessMode ? ('🔥 无尽狂飙 · 第' + state.endlessWave + '波') : (state.won ? '🎉 18:00 打卡下班！' : '📋 约谈结束·下班回家'),
+      state.titleInfo ? state.titleInfo.quote : ''
+    );
+
+    ctx.textAlign = 'center';
+    const titleLabel = state.playerName + ' · ' + (state.titleInfo ? state.titleInfo.title : '带薪摸鱼王');
+    fillRoundRect(ctx, W * 0.5 - 134, m.my + 64, 268, 28, 14, 'rgba(16,185,129,0.22)', '#4dff9e', 1.4);
+    ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 13px sans-serif';
+    drawTextEllipsis(ctx, '🏷️ ' + titleLabel, W * 0.5, m.my + 83, 250);
+
+    ctx.fillStyle = '#ffd166'; ctx.font = 'bold 38px sans-serif';
+    ctx.fillText('¥' + Math.floor(state.salary), W * 0.5, m.my + 128);
+
+    ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 11px sans-serif';
+    const starText = state.won ? ('★'.repeat(state.stars) + '☆'.repeat(3 - state.stars)) : '未通关';
+    const dblTag = state.doubleSalaryUsed ? ' · 🔥已翻倍×2' : '';
+    ctx.fillText(starText + ' · 目标 ¥' + lv.target + dblTag + ' · 余额 🪙' + Math.floor(save.walletCoins || 0), W * 0.5, m.my + 150);
+
+    let boxY = m.my + 160;
+    if ((state.lastBankedPocketOnFinish || 0) > 0) {
+      fillRoundRect(ctx, m.mx + 16, boxY, m.mw - 32, 24, 12, 'rgba(2,132,199,0.32)', '#38bdf8', 1.2);
+      ctx.fillStyle = '#bae6fd'; ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('💼 暂存袋 ¥' + state.lastBankedPocketOnFinish + ' 已自动落袋！', W * 0.5, boxY + 16);
+      boxY += 30;
+    }
+
+    fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 70, 14, 'rgba(30,41,59,0.9)', '#fbbf24', 1.2);
+    if (state.funnyMoment) {
+      const thumbSize = 50;
+      const tx = m.mx + 22;
+      const ty = boxY + 10;
+      ctx.save();
+      roundRectPath(ctx, tx, ty, thumbSize, thumbSize, 8); ctx.clip();
+      drawCoverImage(ctx, assets[state.funnyMoment.bossAngryKey || 'boss_angry'] || assets.boss_angry, tx, ty, thumbSize, thumbSize);
+      ctx.restore();
+      ctx.save();
+      roundRectPath(ctx, tx + thumbSize + 4, ty, thumbSize, thumbSize, 8); ctx.clip();
+      drawCoverImage(ctx, assets.malou_panic, tx + thumbSize + 4, ty, thumbSize, thumbSize);
+      ctx.restore();
+
+      const textX = tx + thumbSize * 2 + 12;
+      const textMaxW = m.mw - (textX - m.mx) - 20;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 11px sans-serif';
+      drawTextEllipsis(ctx, '📸 ' + state.funnyMoment.clockStr + ' · ' + state.funnyMoment.bossName, textX, boxY + 26, textMaxW);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif';
+      drawTextEllipsis(ctx, state.funnyMoment.quote, textX, boxY + 48, textMaxW);
+    } else {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('✨ 本局零被抓！完美隐身下班！', W * 0.5, boxY + 32);
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('🔥 不服来战！晒出你的摸鱼工资条', W * 0.5, boxY + 52);
+    }
+
+    // 2 个超大主按钮：下一关/再摸一班 + 看广告工资翻倍 ×2
+    const by = boxY + 82;
+    const hw = (m.mw - 36) * 0.5;
+    if (state.endlessMode) {
+      drawButton('startEndless', m.mx + 14, by, hw, 52, '🔥 再冲无尽', '#f59e0b', '#fef08a', null, 16);
+    } else if (state.won && state.levelIdx < LEVELS.length - 1) {
+      drawButton('nextLevel', m.mx + 14, by, hw, 52, '🚀 下一关', '#10b981', '#86efac', null, 16);
+    } else {
+      drawButton('restart', m.mx + 14, by, hw, 52, '🔄 再摸一班', '#10b981', '#86efac', null, 16);
+    }
+    drawButton(
+      state.doubleSalaryUsed ? null : 'doubleSalaryAd',
+      m.mx + 22 + hw, by, hw, 52,
+      state.doubleSalaryUsed ? '✅ 已翻倍 ×2' : '🎬 工资翻倍 ×2',
+      state.doubleSalaryUsed ? '#475569' : '#f59e0b',
+      state.doubleSalaryUsed ? '#94a3b8' : '#fef08a',
+      null, 15
+    );
+
+    // 1 个中等次按钮：晒摸鱼工资条
+    drawButton('sharePoster', m.mx + 14, by + 60, m.mw - 28, 40, '📤 晒摸鱼工资条 · 不服来战', '#0284c7', '#7dd3fc', null, 14);
+
+    // 底部一行 4 个小图标按钮：装备库 / 排行榜 / 改名 / 返回大厅
+    const fy = by + 108;
+    const iconGap = 8;
+    const iw = (m.mw - 28 - iconGap * 3) / 4;
+    const footIcons = [
+      { id: 'openGear', ico: '🎒', label: '装备库' },
+      { id: 'openRank', ico: '🏆', label: '排行榜' },
+      { id: 'openNameModal', ico: '✏️', label: '改名' },
+      { id: 'toMenu', ico: '🏠', label: '大厅' }
+    ];
+    footIcons.forEach(function (item, idx) {
+      const ix = m.mx + 14 + idx * (iw + iconGap);
+      fillRoundRect(ctx, ix, fy, iw, 48, 12, 'rgba(30,41,59,0.92)', 'rgba(255,255,255,0.16)', 1.2);
+      ctx.textAlign = 'center';
+      ctx.font = '16px sans-serif'; ctx.fillText(item.ico, ix + iw * 0.5, fy + 22);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 10px sans-serif';
+      ctx.fillText(item.label, ix + iw * 0.5, fy + 40);
+      addHit(item.id, ix, fy, iw, 48);
+    });
+  }
+
+  function drawNameModal(state, W, H) {
+    const m = drawModalFrame(W, H, '🏷️ 给你的吗喽起个名', '限 6 字以内 · 排行榜与工资条海报同步展示');
+    const boxY = m.my + 96;
+    const diceW = 88;
+    const inputW = m.mw - 38 - diceW;
+
+    fillRoundRect(ctx, m.mx + 14, boxY, inputW, 50, 14, 'rgba(30,41,59,0.95)', '#4dff9e', 1.8);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 18px sans-serif';
+    drawTextEllipsis(ctx, state.nameDraft || '工位战神', m.mx + 28, boxY + 32, inputW - 44);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#94a3b8'; ctx.font = '12px sans-serif';
+    ctx.fillText('✏️输入', m.mx + 14 + inputW - 10, boxY + 30);
+    addHit('editName', m.mx + 14, boxY, inputW, 50);
+
+    drawButton('rollRandomName', m.mx + 24 + inputW, boxY, diceW, 50, '🎲 换一个', '#d97706', '#fde68a', null, 13);
+
+    if (state.nameErrorTip) {
+      ctx.textAlign = 'center'; ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('⚠️ ' + state.nameErrorTip, W * 0.5, boxY + 74);
+    } else {
+      ctx.textAlign = 'center'; ctx.fillStyle = '#94a3b8'; ctx.font = '11px sans-serif';
+      ctx.fillText('点击左侧输入框可自定义名字，或点右侧🎲随机生成', W * 0.5, boxY + 74);
+    }
+
+    drawButton('confirmNameModal', m.mx + 24, boxY + 102, m.mw - 48, 52, '✅ 确定起名并继续', '#10b981', '#86efac', null, 16);
+    if (state.nameModalReturnPhase !== 'RESULT') {
+      drawButton('closeNameModal', m.mx + 24, boxY + 168, m.mw - 48, 42, '取消', '#334155', '#64748b', null, 14);
+    }
+  }
+
+  function drawModalFrame(W, H, title, sub) {
+    ctx.fillStyle = 'rgba(7,10,18,0.74)';
+    ctx.fillRect(0, 0, W, H);
+    const maxH = H - layout.safeTop - layout.safeBottom - 36;
+    const mw = W - 26;
+    const mh = Math.min(maxH, 540);
+    const mx = 13;
+    const my = layout.safeTop + (H - layout.safeTop - layout.safeBottom - mh) * 0.5;
+    fillRoundRect(ctx, mx, my, mw, mh, 22, 'rgba(15,23,42,0.96)', 'rgba(255,255,255,0.2)', 1.5);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 19px sans-serif';
+    drawTextEllipsis(ctx, title, W * 0.5, my + 32, mw - 24);
+    if (sub) {
+      ctx.fillStyle = '#94a3b8'; ctx.font = '11px sans-serif';
+      drawTextEllipsis(ctx, sub, W * 0.5, my + 52, mw - 28);
+    }
+    return { mx: mx, my: my, mw: mw, mh: mh };
+  }
+
+  function drawGearModal(state, storage, W, H) {
+    const save = storage.get();
+    const m = drawModalFrame(W, H, '🎒 摸鱼装备库（纯免费金币）', '当前可用摸鱼金币：🪙 ¥' + Math.floor(save.walletCoins || 0) + '（消费不影响历史总榜）');
+
+    const tabW = (m.mw - 38) * 0.5;
+    const isUp = state.gearTab !== 'items';
+    drawButton('gearTab', m.mx + 14, m.my + 66, tabW, 34, '🔧 永久升级 (4)', isUp ? '#10b981' : '#1e293b', isUp ? '#86efac' : '#475569', 'upgrades', 13);
+    drawButton('gearTab', m.mx + 24 + tabW, m.my + 66, tabW, 34, '🎁 单局道具 (3)', !isUp ? '#d97706' : '#1e293b', !isUp ? '#fde68a' : '#475569', 'items', 13);
+
+    if (isUp) {
+      const list = storage.getGearState();
+      list.forEach(function (g, i) {
+        const y = m.my + 112 + i * 86;
+        fillRoundRect(ctx, m.mx + 14, y, m.mw - 28, 76, 13, 'rgba(30,41,59,0.92)', 'rgba(255,255,255,0.14)', 1.2);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif';
+        ctx.fillText(g.ico + ' ' + g.name + '  Lv.' + g.lv + '/' + g.maxLv, m.mx + 24, y + 28);
+        ctx.fillStyle = '#94a3b8'; ctx.font = '11px sans-serif';
+        drawTextEllipsis(ctx, g.desc, m.mx + 24, y + 54, m.mw - 134);
+        drawButton(
+          'buyGear', m.mx + m.mw - 98, y + 18, 74, 40,
+          g.maxed ? '已满级' : ('🪙' + g.cost),
+          g.maxed ? '#475569' : (g.canBuy ? '#d97706' : '#334155'),
+          g.canBuy ? '#fde68a' : '#64748b', g.id, 12
+        );
+      });
+    } else {
+      const items = storage.getConsumablesState();
+      items.forEach(function (c, i) {
+        const y = m.my + 112 + i * 108;
+        fillRoundRect(ctx, m.mx + 14, y, m.mw - 28, 96, 14, 'rgba(30,41,59,0.92)', c.armed ? '#4dff9e' : 'rgba(255,255,255,0.14)', c.armed ? 1.8 : 1.2);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 15px sans-serif';
+        ctx.fillText(c.ico + ' ' + c.name + '  (库存 ' + c.count + ')', m.mx + 24, y + 30);
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '11px sans-serif';
+        drawTextEllipsis(ctx, c.desc, m.mx + 24, y + 56, m.mw - 48);
+
+        const bw = (m.mw - 56) * 0.5;
+        drawButton(
+          'buyConsumable', m.mx + 22, y + 64, bw, 26,
+          '🪙 ¥' + c.price + ' 兑换1个',
+          c.canBuy ? '#d97706' : '#334155', c.canBuy ? '#fde68a' : '#64748b', c.id, 11
+        );
+        drawButton(
+          'toggleConsumable', m.mx + 34 + bw, y + 64, bw, 26,
+          c.count <= 0 ? '暂无库存' : (c.armed ? '✅ 本局已勾选带入' : '点击勾选本局带入'),
+          c.armed ? '#059669' : '#1e293b', c.armed ? '#86efac' : '#64748b', c.id, 11
+        );
+      });
+    }
+
+    drawButton('closeModal', m.mx + 16, m.my + m.mh - 52, m.mw - 32, 40, '返回', '#334155');
+  }
+
+  function drawDailyModal(storage, W, H) {
+    const daily = storage.getDailyTasks();
+    const m = drawModalFrame(W, H, '📋 每日摸鱼任务（' + daily.date + '）', '完成后解锁「今日限定打工人」称号 · 荣誉徽章 ×' + daily.badgeProgress);
+    daily.tasks.forEach(function (t, i) {
+      const y = m.my + 76 + i * 102;
+      fillRoundRect(ctx, m.mx + 14, y, m.mw - 28, 88, 14, t.done ? 'rgba(16,185,129,0.18)' : 'rgba(30,41,59,0.9)', t.done ? '#4dff9e' : 'rgba(255,255,255,0.14)', 1.4);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = t.done ? '#4dff9e' : '#fff'; ctx.font = 'bold 14px sans-serif';
+      drawTextEllipsis(ctx, (t.done ? '✅ ' : '🎯 ') + t.label, m.mx + 26, y + 30, m.mw - 52);
+      const pct = Math.min(1, t.cur / Math.max(1, t.target));
+      fillRoundRect(ctx, m.mx + 26, y + 48, m.mw - 120, 10, 5, 'rgba(255,255,255,0.12)');
+      fillRoundRect(ctx, m.mx + 26, y + 48, Math.max(6, (m.mw - 120) * pct), 10, 5, t.done ? '#4dff9e' : '#38bdf8');
+      ctx.textAlign = 'right'; ctx.fillStyle = '#fde68a'; ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(t.cur + '/' + t.target, m.mx + m.mw - 26, y + 57);
+    });
+    drawButton('closeModal', m.mx + 16, m.my + m.mh - 54, m.mw - 32, 42, '返回大厅', '#334155');
+  }
+
+  function drawWardrobeModal(storage, W, H) {
+    const skins = storage.getSkinsState();
+    const titles = storage.getTitleWall();
+    const unlockedCount = titles.filter(function (t) { return t.unlocked; }).length;
+    const m = drawModalFrame(
+      W, H,
+      '👔 皮肤柜 & 称号收集墙',
+      IAP_CONFIG.ENABLED ? '穿戴皮肤与展示称号' : '限定皮肤支持看激励视频免费试用 1 局 · 已解锁称号 ' + unlockedCount + '/' + titles.length
+    );
+
+    const colW = (m.mw - 36) * 0.5;
+    skins.forEach(function (sk, i) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = m.mx + 14 + col * (colW + 8);
+      const y = m.my + 68 + row * 72;
+      fillRoundRect(ctx, x, y, colW, 64, 12, sk.equipped ? 'rgba(16,185,129,0.24)' : 'rgba(30,41,59,0.9)', sk.equipped ? '#4dff9e' : 'rgba(255,255,255,0.14)', 1.3);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px sans-serif';
+      drawTextEllipsis(ctx, sk.ico + ' ' + sk.name, x + 8, y + 22, colW - 16);
+      const btnText = sk.equipped ? '✅ 使用中' : (sk.owned ? '穿戴' : '🎬 试用1局');
+      const btnBg = sk.equipped ? '#059669' : (sk.owned ? '#2563eb' : '#d97706');
+      drawButton(sk.owned ? 'equipSkin' : 'trySkinAd', x + 8, y + 32, colW - 16, 26, btnText, btnBg, null, sk.id, 11);
+    });
+
+    const wallY = m.my + 220;
+    ctx.textAlign = 'left'; ctx.fillStyle = '#fde68a'; ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('🏅 职场称号收集墙（点击已解锁称号可设为展示）：', m.mx + 16, wallY);
+
+    titles.forEach(function (t, i) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = m.mx + 14 + col * (colW + 8);
+      const y = wallY + 10 + row * 38;
+      if (y + 34 > m.my + m.mh - 56) return;
+      fillRoundRect(
+        ctx, x, y, colW, 32, 8,
+        t.selected ? 'rgba(245,158,11,0.3)' : (t.unlocked ? 'rgba(30,41,59,0.9)' : 'rgba(15,23,42,0.5)'),
+        t.selected ? '#fbbf24' : (t.unlocked ? '#64748b' : '#334155'), 1
+      );
+      ctx.textAlign = 'left';
+      ctx.fillStyle = t.unlocked ? '#fff' : '#64748b';
+      ctx.font = 'bold 11px sans-serif';
+      drawTextEllipsis(ctx, (t.unlocked ? (t.selected ? '⭐ ' : '🏅 ') : '🔒 ') + t.name, x + 8, y + 20, colW - 16);
+      if (t.unlocked) addHit('selectTitle', x, y, colW, 32, t.id);
+    });
+
+    drawButton('closeModal', m.mx + 16, m.my + m.mh - 52, m.mw - 32, 40, '返回大厅', '#334155');
+  }
+
+  function drawLevelsModal(state, storage, W, H) {
+    const save = storage.get();
+    const m = drawModalFrame(W, H, '📅 选择打工日（10 关大世界）', '通关解锁下一关，预警时长公平不低于 0.5 秒');
+    const colW = (m.mw - 36) * 0.5;
+    LEVELS.forEach(function (lv, i) {
+      const col = i % 2, row = Math.floor(i / 2);
+      const x = m.mx + 14 + col * (colW + 8);
+      const y = m.my + 68 + row * 70;
+      const unlocked = lv.id <= save.unlockedLevel;
+      const st = save.stars[lv.id] || 0;
+      fillRoundRect(ctx, x, y, colW, 63, 12, unlocked ? 'rgba(30,41,59,0.92)' : 'rgba(30,41,59,0.4)', unlocked ? lv.theme.accent : '#475569', 1.4);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = unlocked ? '#4dff9e' : '#64748b'; ctx.font = 'bold 10px sans-serif';
+      ctx.fillText('第' + lv.id + '关  ' + (unlocked ? '★'.repeat(st) + '☆'.repeat(3 - st) : '🔒未解锁'), x + 9, y + 18);
+      ctx.fillStyle = unlocked ? '#fff' : '#64748b'; ctx.font = 'bold 12px sans-serif';
+      drawTextEllipsis(ctx, lv.name, x + 9, y + 36, colW - 18);
+      ctx.fillStyle = '#94a3b8'; ctx.font = '10px sans-serif';
+      drawTextEllipsis(ctx, lv.bossName + ' · ¥' + lv.target, x + 9, y + 53, colW - 18);
+      if (unlocked) addHit('pickLevel', x, y, colW, 63, i);
+    });
+    drawButton('closeModal', m.mx + 16, m.my + m.mh - 52, m.mw - 32, 40, '返回大厅', '#334155');
+  }
+
+  function drawUltModal(state, W, H) {
+    const locked = state.popupLockTimer > 0;
+    const m = drawModalFrame(
+      W, H,
+      '⚡ 摸鱼整活大招（二选一）',
+      locked ? '⏳ 防误触保护中，请看清效果…' : '✅ 已暂停时钟，选一个绝技扭转局势！'
+    );
+    ULT_SKILLS.forEach(function (sk, i) {
+      const y = m.my + 84 + i * 124;
+      ctx.save();
+      if (locked) ctx.globalAlpha = 0.72;
+      fillRoundRect(ctx, m.mx + 16, y, m.mw - 32, 108, 16, 'rgba(30,41,59,0.95)', locked ? '#64748b' : '#f59e0b', 2);
+      ctx.textAlign = 'left';
+      ctx.font = '28px sans-serif'; ctx.fillText(sk.ico, m.mx + 30, y + 56);
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(sk.name, m.mx + 74, y + 40);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '12px sans-serif';
+      drawTextEllipsis(ctx, sk.desc, m.mx + 74, y + 68, m.mw - 104);
+      ctx.restore();
+      addHit('castUlt', m.mx + 16, y, m.mw - 32, 108, sk.id);
+    });
+    drawButton('closeUltModal', m.mx + 24, m.my + m.mh - 56, m.mw - 48, 42, '暂不释放（返回）', '#334155');
+  }
+
+  function drawRankModal(state, storage, W, H) {
+    const rows = storage.getLeaderboard().slice(0, 8);
+    const m = drawModalFrame(W, H, '🏆 职场摸鱼排行榜', '⚠️ 友情提示：' + GAME_META.bottomPenaltyCopy + ' · 花名：' + state.playerName);
+    rows.forEach(function (r, i) {
+      const y = m.my + 72 + i * 44;
+      fillRoundRect(ctx, m.mx + 14, y, m.mw - 28, 38, 10, r.isPlayer ? 'rgba(16,185,129,0.28)' : 'rgba(30,41,59,0.8)', r.isPlayer ? '#4dff9e' : 'rgba(255,255,255,0.1)', 1.2);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffd166'; ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1), m.mx + 24, y + 24);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif';
+      drawTextEllipsis(ctx, r.name + ' · ' + r.tag, m.mx + 54, y + 24, m.mw - 140);
+      ctx.textAlign = 'right'; ctx.fillStyle = '#ffd166';
+      ctx.fillText('¥' + r.score, m.mx + m.mw - 24, y + 24);
+    });
+    const hw = (m.mw - 40) * 0.5;
+    drawButton('editName', m.mx + 14, m.my + m.mh - 54, hw, 42, '✏️ 修改花名', '#2563eb');
+    drawButton('closeModal', m.mx + 26 + hw, m.my + m.mh - 54, hw, 42, '返回', '#334155');
+  }
+
+  function drawRogueModal(state, W, H) {
+    const locked = state.popupLockTimer > 0;
+    const m = drawModalFrame(
+      W, H,
+      state.rogueTitle || '⚡ 本局摸鱼加点（三选一）',
+      locked ? '⏳ 防误触保护中，请先看清卡片效果再选择…' : '✅ 已暂停游戏时钟，点击任意卡片生效（每局仅 1 次）'
+    );
+    state.rogueChoices.forEach(function (c, i) {
+      const y = m.my + 84 + i * 130;
+      ctx.save();
+      if (locked) ctx.globalAlpha = 0.68;
+      fillRoundRect(ctx, m.mx + 16, y, m.mw - 32, 114, 16, 'rgba(30,41,59,0.95)', locked ? '#64748b' : '#c084fc', 2);
+      ctx.textAlign = 'left';
+      ctx.font = '30px sans-serif'; ctx.fillText(c.ico, m.mx + 32, y + 58);
+      ctx.fillStyle = '#e9d5ff'; ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('[' + c.tag + ']', m.mx + 78, y + 32);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 17px sans-serif';
+      ctx.fillText(c.name, m.mx + 78, y + 58);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '13px sans-serif';
+      drawTextEllipsis(ctx, c.desc, m.mx + 78, y + 86, m.mw - 110);
+      ctx.restore();
+      addHit('pickRogue', m.mx + 16, y, m.mw - 32, 114, i);
+    });
+  }
+
+  function drawPauseModal(W, H) {
+    const m = drawModalFrame(W, H, '⏸ 带薪暂离', '老板已定身，喘口气回来继续摸鱼');
+    drawButton('resume', m.mx + 26, m.my + 110, m.mw - 52, 48, '▶ 继续摸鱼', '#10b981', '#86efac');
+    drawButton('restart', m.mx + 26, m.my + 174, m.mw - 52, 46, '🔄 重开本关', '#2563eb');
+    drawButton('toMenu', m.mx + 26, m.my + 236, m.mw - 52, 46, '🏠 返回大厅', '#334155');
+  }
+
+  function drawDebugStatsModal(storage, W, H) {
+    const s = storage.getAnalyticsSummary();
+    const m = drawModalFrame(W, H, '📊 本地指标统计面板（调试）', '连续点击大厅版本号 5 次开启');
+    const lines = [
+      '首次访问日期：' + s.firstVisitDate,
+      '活跃天数 / 次日留存：' + s.activeDays + ' 天（' + (s.retainedNextDay ? '是' : '否') + '）',
+      '开局 / 完局 / 通关：' + s.runStartCount + ' / ' + s.runEndCount + ' / ' + s.runWinCount,
+      '完成率 / 通关率：' + Math.round(s.completionRate * 100) + '% / ' + Math.round(s.winRate * 100) + '%',
+      '平均单局时长：' + s.avgRunDurationSec + ' 秒',
+      '广告点击 / 完播：' + s.totalAdClicks + ' / ' + s.totalAdCompletes + '（人均 ' + s.avgAdsPerRun + ' 次）',
+      '分享点击 / 分享率：' + s.shareClickCount + ' 次（' + Math.round(s.shareRate * 100) + '%）'
+    ];
+    lines.forEach(function (line, i) {
+      const y = m.my + 86 + i * 44;
+      fillRoundRect(ctx, m.mx + 16, y, m.mw - 32, 36, 10, 'rgba(30,41,59,0.88)', 'rgba(255,255,255,0.12)', 1);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 12px sans-serif';
+      drawTextEllipsis(ctx, line, m.mx + 28, y + 22, m.mw - 56);
+    });
+    drawButton('closeDebugStats', m.mx + 16, m.my + m.mh - 54, m.mw - 32, 42, '关闭面板', '#334155');
+  }
+
+  function drawShopFallbackModal(storage, W, H) {
+    const save = storage.get();
+    const m = drawModalFrame(W, H, '🛒 摸鱼点永久升级', '当前可用摸鱼点：' + save.slackingPoints + '（纯免费局内赚取）');
+    UPGRADES.forEach(function (u, i) {
+      const y = m.my + 76 + i * 86;
+      const lv = save.upgrades[u.id] || 0;
+      const maxed = lv >= u.maxLv;
+      const cost = u.baseCost + lv * u.stepCost;
+      fillRoundRect(ctx, m.mx + 14, y, m.mw - 28, 76, 13, 'rgba(30,41,59,0.9)', 'rgba(255,255,255,0.14)', 1);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(u.ico + ' ' + u.name + ' Lv.' + lv + '/' + u.maxLv, m.mx + 26, y + 30);
+      ctx.fillStyle = '#94a3b8'; ctx.font = '11px sans-serif';
+      drawTextEllipsis(ctx, u.desc, m.mx + 26, y + 54, m.mw - 135);
+      const can = !maxed && save.slackingPoints >= cost;
+      drawButton('buyUp', m.mx + m.mw - 98, y + 18, 74, 38, maxed ? '满级' : '🪙' + cost, can ? '#d97706' : '#475569', null, u.id);
+    });
+    drawButton('closeModal', m.mx + 16, m.my + m.mh - 54, m.mw - 32, 42, '返回', '#334155');
+  }
+
+  function drawMockAdOverlay(mockAd, W, H) {
+    if (!mockAd || !mockAd.active) return;
+    hitRects = [];
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+    ctx.fillRect(0, 0, W, H);
+
+    const mw = W - 40;
+    const mx = 20;
+    const my = H * 0.28;
+    fillRoundRect(ctx, mx, my, mw, 250, 22, '#0f172a', '#fbbf24', 2.5);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fde68a'; ctx.font = 'bold 17px sans-serif';
+    ctx.fillText('🎬 ' + (mockAd.hint || '精彩推荐播放中，即将发放奖励'), W * 0.5, my + 48);
+
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 15px sans-serif';
+    drawTextEllipsis(ctx, mockAd.title || '激励视频奖励', W * 0.5, my + 84, mw - 36);
+
+    const sec = Math.max(1, Math.ceil(mockAd.remainSec || 0));
+    ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 34px sans-serif';
+    ctx.fillText(sec + 's', W * 0.5, my + 134);
+
+    const pct = Math.max(0, Math.min(1, 1 - (mockAd.remainSec || 0) / Math.max(0.1, mockAd.totalSec || 3)));
+    fillRoundRect(ctx, mx + 28, my + 154, mw - 56, 12, 6, 'rgba(255,255,255,0.14)');
+    fillRoundRect(ctx, mx + 28, my + 154, Math.max(6, (mw - 56) * pct), 12, 6, '#10b981');
+
+    drawButton('cancelMockAd', mx + 36, my + 186, mw - 72, 42, '提前关闭', '#334155', '#64748b', null, 13);
+  }
+
+  function render(state, storage) {
+    hitRects = [];
+    const W = layout.width;
+    const H = layout.height;
+    const lv = LEVELS[state.levelIdx];
+    const basePlayH = layout.playAreaHeight || Math.floor(H * (CONFIG.screenPlayAreaRatio || 0.75));
+    const playH = (!state.zonesUnlocked && state.phase !== 'MENU') ? Math.floor(H * 0.79) : basePlayH;
+
+    ctx.save();
+    if (state.shakeTime > 0) {
+      ctx.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+    }
+
+    const stageTop = Math.max(layout.safeTop + 70, layout.capsuleBottom + 30);
+    const stageH = Math.max(180, playH - stageTop - 6);
+    const isLobbyBg = state.phase === 'MENU'
+      || state.phase === 'BUFF_MODAL'
+      || ((state.phase === 'GEAR' || state.phase === 'DAILY' || state.phase === 'WARDROBE'
+        || state.phase === 'LEVELS' || state.phase === 'RANK' || state.phase === 'NAME_MODAL'
+        || state.phase === 'DEBUG_STATS') && state.returnPhase === 'MENU');
+    const backdropH = isLobbyBg ? H : playH;
+
+    const sceneInfo = drawSceneBackdrop(state, lv, W, H, stageTop, stageH, backdropH, isLobbyBg);
+    if (!isLobbyBg && state.phase !== 'OFFWORK_ANIM') {
+      drawBoss(state, lv, W, playH, sceneInfo.sceneCfg, stageTop);
+      drawZoneProps(state, lv, W, playH, sceneInfo.sceneCfg);
+      drawPlayer(state, W, playH, sceneInfo.sceneCfg);
+    }
+    drawFloatTips(state, W, H);
+
+    if (state.phase === 'PLAYING' || state.phase === 'CATCH_FREEZE' || state.phase === 'REVIVE_PROMPT' || state.phase === 'NPC_CHAT' || state.phase === 'LUNCH_CHOICE') {
+      drawInGameHUD(state, lv, W, H, playH, stageTop);
+    }
+
+    if (state.phase === 'MENU') {
+      drawMenuOverlay(state, storage, W, H);
+    } else if (state.phase === 'BUFF_MODAL') {
+      drawOpeningBuffModal(state, W, H);
+    } else if (state.phase === 'OFFWORK_ANIM') {
+      drawOffworkAnimOverlay(state, lv, W, H, playH);
+    } else if (state.phase === 'NPC_CHAT') {
+      drawNpcChatModal(state, W, H);
+    } else if (state.phase === 'LUNCH_CHOICE') {
+      drawLunchChoiceModal(state, W, H);
+    } else if (state.phase === 'CATCH_FREEZE') {
+      drawCatchFreezeModal(state, W, H);
+    } else if (state.phase === 'REVIVE_PROMPT') {
+      drawReviveModal(state, W, H);
+    } else if (state.phase === 'RESULT') {
+      drawResultModal(state, storage, W, H);
+    } else if (state.phase === 'NAME_MODAL') {
+      drawNameModal(state, W, H);
+    } else if (state.phase === 'GEAR') {
+      drawGearModal(state, storage, W, H);
+    } else if (state.phase === 'DAILY') {
+      drawDailyModal(storage, W, H);
+    } else if (state.phase === 'WARDROBE') {
+      drawWardrobeModal(storage, W, H);
+    } else if (state.phase === 'LEVELS') {
+      drawLevelsModal(state, storage, W, H);
+    } else if (state.phase === 'RANK') {
+      drawRankModal(state, storage, W, H);
+    } else if (state.phase === 'ROGUE') {
+      drawRogueModal(state, W, H);
+    } else if (state.phase === 'ULT_MODAL') {
+      drawUltModal(state, W, H);
+    } else if (state.phase === 'PAUSED') {
+      drawPauseModal(W, H);
+    } else if (state.phase === 'DEBUG_STATS') {
+      drawDebugStatsModal(storage, W, H);
+    } else if (state.phase === 'SHOP') {
+      drawShopFallbackModal(storage, W, H);
+    }
+
+    if (state.mockAd && state.mockAd.active) {
+      drawMockAdOverlay(state.mockAd, W, H);
+    }
+
+    ctx.restore();
+  }
+
+  return { render: render, hitTest: hitTest };
+}
+
+module.exports = { createRenderer };
