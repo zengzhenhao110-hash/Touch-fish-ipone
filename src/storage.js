@@ -7,6 +7,7 @@ const {
 } = require('./config');
 
 const STORAGE_KEY = 'moyu_wx_save_v1';
+const SCHEMA_VERSION = 2;
 
 // 基础敏感词过滤列表（使用 Unicode 转义避免源码明文残留）
 const BLOCKED_TERMS = [
@@ -40,6 +41,7 @@ function formatDateKey(dateObj) {
 function createDefaultSave(todayStr) {
   const today = todayStr || formatDateKey();
   return {
+    schemaVersion: SCHEMA_VERSION,
     unlockedLevel: 1,
     stars: {},
     slackingPoints: 0,
@@ -88,6 +90,11 @@ function createDefaultSave(todayStr) {
     lastChallengeClearDate: '',
     slackCodex: [],
     totalNpcChats: 0,
+
+    // V9 广告降频、每日福利次数与分层引导记录
+    adRefuseStreak: {},
+    adDailyUsage: { date: today, checkinDouble: 0, challengeAd: 0 },
+    guidesSeen: { l2Zone: false, l3Reverse: false, highSusp: false },
 
     // V2 无尽摸鱼狂飙战绩
     endlessBestWave: 0,
@@ -146,6 +153,10 @@ function createStorage(wxApi) {
     if (typeof merged.lastCheckinDate !== 'string') merged.lastCheckinDate = '';
     if (typeof merged.lastChallengeClearDate !== 'string') merged.lastChallengeClearDate = '';
     if (typeof merged.totalNpcChats !== 'number') merged.totalNpcChats = 0;
+    merged.adRefuseStreak = Object.assign({}, def.adRefuseStreak, (raw && raw.adRefuseStreak) || {});
+    merged.adDailyUsage = Object.assign({}, def.adDailyUsage, (raw && raw.adDailyUsage) || {});
+    merged.guidesSeen = Object.assign({}, def.guidesSeen, (raw && raw.guidesSeen) || {});
+    merged.schemaVersion = SCHEMA_VERSION;
     if (!Array.isArray(merged.iap.ownedProducts)) merged.iap.ownedProducts = [];
     if (!Array.isArray(merged.analytics.activeDates)) merged.analytics.activeDates = [def.analytics.firstVisitDate];
     if (!Array.isArray(merged.analytics.recentRuns)) merged.analytics.recentRuns = [];
@@ -182,17 +193,25 @@ function createStorage(wxApi) {
       };
       changed = true;
     }
+    if (!data.adDailyUsage || data.adDailyUsage.date !== today) {
+      data.adDailyUsage = { date: today, checkinDouble: 0, challengeAd: 0 };
+      changed = true;
+    }
     if (changed) save();
     return data.daily;
   }
 
   function load() {
+    let migrated = false;
     try {
       const raw = wxApi && typeof wxApi.getStorageSync === 'function' ? wxApi.getStorageSync(STORAGE_KEY) : null;
       if (raw && typeof raw === 'object') {
+        migrated = !raw.schemaVersion || raw.schemaVersion < SCHEMA_VERSION;
         data = mergeSave(raw);
       } else if (typeof raw === 'string' && raw.length > 0) {
-        data = mergeSave(JSON.parse(raw));
+        const parsed = JSON.parse(raw);
+        migrated = !parsed.schemaVersion || parsed.schemaVersion < SCHEMA_VERSION;
+        data = mergeSave(parsed);
       } else {
         data = createDefaultSave();
       }
@@ -200,6 +219,7 @@ function createStorage(wxApi) {
       data = createDefaultSave();
     }
     ensureDailyReset();
+    if (migrated) save();
     return data;
   }
 
@@ -305,19 +325,28 @@ function createStorage(wxApi) {
 
   function getSkinsState() {
     const iapEnabled = !!(IAP_CONFIG && IAP_CONFIG.ENABLED);
+    const curEq = data.skins.equipped || 'default';
+    const curEqValid = curEq === 'default'
+      || data.skins.owned.indexOf(curEq) !== -1
+      || (data.skins.trialSkinId === curEq && (data.skins.trialRunsLeft || 0) > 0);
+    const activeId = curEqValid ? curEq : 'default';
     return SKINS.map(function (s) {
       const owned = s.isDefault || data.skins.owned.indexOf(s.id) !== -1;
       const onTrial = data.skins.trialSkinId === s.id && (data.skins.trialRunsLeft || 0) > 0;
-      const activeId = (data.skins.trialSkinId && data.skins.trialRunsLeft > 0) ? data.skins.trialSkinId : data.skins.equipped;
       return {
         id: s.id,
         name: s.name,
         desc: s.desc,
         ico: s.ico,
+        lobbyKey: s.lobbyKey,
+        slackKey: s.slackKey,
+        workKey: s.workKey,
+        voiceKey: s.voiceKey,
+        perkTag: s.perkTag,
         owned: owned,
         onTrial: onTrial,
         equipped: activeId === s.id,
-        canTrialByAd: !owned,
+        canTrialByAd: !owned && !onTrial,
         canBuy: iapEnabled && !owned
       };
     });
@@ -328,6 +357,7 @@ function createStorage(wxApi) {
     if (!valid) return false;
     data.skins.trialSkinId = skinId;
     data.skins.trialRunsLeft = 1;
+    data.skins.equipped = skinId;
     save();
     return true;
   }
@@ -338,6 +368,10 @@ function createStorage(wxApi) {
     data.skins.trialRunsLeft = Math.max(0, (data.skins.trialRunsLeft || 0) - 1);
     if (data.skins.trialRunsLeft === 0) {
       data.skins.trialSkinId = null;
+      const stillOwned = used === 'default' || data.skins.owned.indexOf(used) !== -1;
+      if (data.skins.equipped === used && !stillOwned) {
+        data.skins.equipped = 'default';
+      }
     }
     save();
     return used;
@@ -347,9 +381,7 @@ function createStorage(wxApi) {
     const isOwned = skinId === 'default' || data.skins.owned.indexOf(skinId) !== -1;
     const isTrial = data.skins.trialSkinId === skinId && (data.skins.trialRunsLeft || 0) > 0;
     if (!isOwned && !isTrial) return false;
-    if (isOwned) {
-      data.skins.equipped = skinId;
-    }
+    data.skins.equipped = skinId;
     save();
     return true;
   }
@@ -521,6 +553,50 @@ function createStorage(wxApi) {
     data.totalNpcChats = (data.totalNpcChats || 0) + 1;
     save();
     return data.totalNpcChats;
+  }
+
+  function recordAdRefusal(slot) {
+    if (!slot) return 0;
+    data.adRefuseStreak = data.adRefuseStreak || {};
+    data.adRefuseStreak[slot] = (data.adRefuseStreak[slot] || 0) + 1;
+    save();
+    return data.adRefuseStreak[slot];
+  }
+
+  function resetAdRefusal(slot) {
+    if (!slot) return;
+    data.adRefuseStreak = data.adRefuseStreak || {};
+    if (data.adRefuseStreak[slot]) {
+      data.adRefuseStreak[slot] = 0;
+      save();
+    }
+  }
+
+  function getAdRefusalStreak(slot) {
+    return (data.adRefuseStreak && data.adRefuseStreak[slot]) || 0;
+  }
+
+  function canUseDailyAd(key) {
+    ensureDailyReset();
+    return !((data.adDailyUsage && data.adDailyUsage[key]) >= 1);
+  }
+
+  function markDailyAdUsed(key) {
+    ensureDailyReset();
+    data.adDailyUsage = data.adDailyUsage || { date: formatDateKey(), checkinDouble: 0, challengeAd: 0 };
+    data.adDailyUsage[key] = (data.adDailyUsage[key] || 0) + 1;
+    save();
+    return data.adDailyUsage[key];
+  }
+
+  function isGuideSeen(key) {
+    return !!(data.guidesSeen && data.guidesSeen[key]);
+  }
+
+  function markGuideSeen(key) {
+    data.guidesSeen = data.guidesSeen || { l2Zone: false, l3Reverse: false, highSusp: false };
+    data.guidesSeen[key] = true;
+    save();
   }
 
   function getGearState() {
@@ -808,6 +884,13 @@ function createStorage(wxApi) {
     unlockSlackCodex: unlockSlackCodex,
     getSlackCodexState: getSlackCodexState,
     incrementTotalNpcChats: incrementTotalNpcChats,
+    recordAdRefusal: recordAdRefusal,
+    resetAdRefusal: resetAdRefusal,
+    getAdRefusalStreak: getAdRefusalStreak,
+    canUseDailyAd: canUseDailyAd,
+    markDailyAdUsed: markDailyAdUsed,
+    isGuideSeen: isGuideSeen,
+    markGuideSeen: markGuideSeen,
     getGearState: getGearState,
     buyGearUpgrade: buyGearUpgrade,
     getConsumablesState: getConsumablesState,
@@ -842,4 +925,4 @@ function createStorage(wxApi) {
   };
 }
 
-module.exports = { createStorage, STORAGE_KEY, formatDateKey };
+module.exports = { createStorage, STORAGE_KEY, SCHEMA_VERSION, formatDateKey };

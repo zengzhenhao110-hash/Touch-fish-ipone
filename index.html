@@ -91,8 +91,8 @@
 </head>
 <body>
   <main class="sr-only">
-    <h1>《按住摸鱼松手装忙》</h1>
-    <p>按住屏幕摸鱼赚钱，老板回头预警时立刻松手切回装忙。含10大职场关卡、3段式真人走位切区、12:00-14:00真午休干饭模式、7日签到与18种安全词职场图鉴。</p>
+    <h1>《按住摸鱼松手装忙》V11.1.0</h1>
+    <p>按住屏幕摸鱼赚钱，老板回头预警时立刻松手切回装忙。含10大职场关卡、6位特色老板、13位专属同事NPC、真·换装立绘与皮肤柜、3段式真人走位切区、12:00-14:00真午休干饭模式、7日签到与18种安全词职场图鉴。</p>
   </main>
   <noscript>
     <div style="padding:20px;color:#fef08a;text-align:center;">请开启浏览器 JavaScript 以游玩《按住摸鱼松手装忙》。</div>
@@ -144,16 +144,9 @@
 
       var showFatalError = window.__showFatalError;
 
-      function showToast(msg, posterUrl) {
+      function showToast(msg) {
         if (toastTimer) clearTimeout(toastTimer);
         toastEl.textContent = msg;
-        if (posterUrl) {
-          var link = document.createElement('a');
-          link.href = posterUrl;
-          link.download = 'moyu-payroll-poster.png';
-          link.textContent = '下载工资条海报';
-          toastEl.appendChild(link);
-        }
         toastEl.style.display = 'block';
         toastTimer = setTimeout(function () {
           toastEl.style.display = 'none';
@@ -164,6 +157,7 @@
       var touchHandlers = { start: [], move: [], end: [], cancel: [] };
       var keyHandlers = [];
       var hideHandlers = [];
+      var showHandlers = [];
       var kbConfirmHandlers = [];
       var kbCompleteHandlers = [];
 
@@ -246,6 +240,8 @@
       document.addEventListener('visibilitychange', function () {
         if (document.hidden) {
           for (var i = 0; i < hideHandlers.length; i++) hideHandlers[i]();
+        } else {
+          for (var j = 0; j < showHandlers.length; j++) showHandlers[j]();
         }
       });
 
@@ -312,6 +308,8 @@
               el.pause();
               try { el.currentTime = 0; } catch (e) {}
             },
+            onEnded: function (fn) { if (typeof fn === 'function') el.addEventListener('ended', fn); },
+            offEnded: function (fn) { if (typeof fn === 'function') el.removeEventListener('ended', fn); },
             destroy: function () { el.src = ''; }
           };
         },
@@ -321,6 +319,8 @@
         onTouchCancel: function (fn) { touchHandlers.cancel.push(fn); },
         onKeyDown: function (fn) { keyHandlers.push(fn); },
         onHide: function (fn) { hideHandlers.push(fn); },
+        onShow: function (fn) { showHandlers.push(fn); },
+        onAudioInterruptionEnd: function (fn) { showHandlers.push(fn); },
         getStorageSync: function (key) {
           try {
             var v = localStorage.getItem(key);
@@ -349,7 +349,7 @@
         onShareAppMessage: function () {},
         shareAppMessage: function (opts) {
           var title = (opts && opts.title) || '分享摸鱼战绩';
-          showToast('📤 ' + title, opts && opts.imageUrl);
+          showToast('📤 ' + title);
         },
         setUserCloudStorage: function () {},
         reportEvent: function () {},
@@ -387,7 +387,7 @@
 // ==================== V1 商业化、合规与全局开关 ====================
 const GAME_META = {
   title: '按住摸鱼松手装忙',
-  version: '1.0.0',
+  version: '11.1.0',
   tagline: '按住摸鱼赚钱 · 松手切屏装忙',
   bottomPenaltyCopy: '本周垫底请喝奶茶'
 };
@@ -431,6 +431,20 @@ const ASSET_PATHS = {
   char_malou_slack: 'assets/char_malou_slack.png',
   char_malou_offwork: 'assets/char_malou_offwork.png',
   char_malou_lobby: 'assets/char_malou_lobby.png',
+  char_malou_suit_slack: 'assets/char_malou_suit_slack.png',
+  char_malou_suit_work: 'assets/char_malou_suit_work.png',
+  char_malou_coder_slack: 'assets/char_malou_coder_slack.png',
+  char_malou_coder_work: 'assets/char_malou_coder_work.png',
+  char_malou_balcony_slack: 'assets/char_malou_balcony_slack.png',
+  char_malou_balcony_work: 'assets/char_malou_balcony_work.png',
+  char_malou_suit_run: 'assets/char_malou_suit_run.png',
+  char_malou_coder_run: 'assets/char_malou_coder_run.png',
+  char_malou_balcony_run: 'assets/char_malou_balcony_run.png',
+  char_malou_suit_panic: 'assets/char_malou_suit_panic.png',
+  char_malou_coder_panic: 'assets/char_malou_coder_panic.png',
+  char_malou_balcony_panic: 'assets/char_malou_balcony_panic.png',
+  char_malou_canteen_eat: 'assets/char_malou_canteen_eat.png',
+  char_malou_wfh_pajama: 'assets/char_malou_wfh_pajama.png',
   char_boss_back: 'assets/char_boss_back.png',
   char_boss_front: 'assets/char_boss_front.png',
   boss_female_back: 'assets/boss_female_back.png',
@@ -439,11 +453,25 @@ const ASSET_PATHS = {
   boss_hr_front: 'assets/boss_hr_front.png',
   boss_overtime_back: 'assets/boss_overtime_back.png',
   boss_overtime_front: 'assets/boss_overtime_front.png',
+  boss_chairman_back: 'assets/boss_chairman_back.png',
+  boss_chairman_front: 'assets/boss_chairman_front.png',
+  boss_chairman_angry: 'assets/boss_chairman_angry.jpg',
+  boss_director_back: 'assets/boss_director_back.png',
+  boss_director_front: 'assets/boss_director_front.png',
+  boss_director_angry: 'assets/boss_director_angry.jpg',
   npc_colleague: 'assets/npc_colleague.png',
   npc_pantry_gossip: 'assets/npc_pantry_gossip.png',
   npc_rest_cat: 'assets/npc_rest_cat.png',
   npc_intern: 'assets/npc_intern.png',
   npc_hr_sister: 'assets/npc_hr_sister.png',
+  npc_train_steward: 'assets/npc_train_steward.png',
+  npc_print_tech: 'assets/npc_print_tech.png',
+  npc_canteen_auntie: 'assets/npc_canteen_auntie.png',
+  npc_delivery_bro: 'assets/npc_delivery_bro.png',
+  npc_camp_coach: 'assets/npc_camp_coach.png',
+  npc_live_host: 'assets/npc_live_host.png',
+  npc_wfh_dog: 'assets/npc_wfh_dog.png',
+  npc_gala_mc: 'assets/npc_gala_mc.png',
   char_badge_run: 'assets/char_badge_run.png',
   prop_punch_clock: 'assets/prop_punch_clock.png',
   prop_golden_keyboard: 'assets/prop_golden_keyboard.png',
@@ -453,19 +481,27 @@ const ASSET_PATHS = {
   prop_lunch_bento: 'assets/prop_lunch_bento.png',
   prop_nap_zzz: 'assets/prop_nap_zzz.png',
   prop_codex_badge: 'assets/prop_codex_badge.png',
-  prop_gift_box: 'assets/prop_gift_box.png'
+  prop_gift_box: 'assets/prop_gift_box.png',
+  prop_ad_video_badge: 'assets/prop_ad_video_badge.png',
+  prop_rules_book: 'assets/prop_rules_book.png'
 };
 
 // 广告总配置（统一收敛到 src/ad.js 调用）
 const AD_CONFIG = {
   MOCK_MODE: true, // 上线开通流量主后改为 false
-  MAX_IN_RUN_PROMPTS: 2, // 单局主动引导上限（复活 + 双倍）
+  INTERSTITIAL_ENABLED: false, // 个人主体默认关闭强制插屏
+  BANNER_ENABLED: false,       // 个人主体默认关闭局内 Banner
+  MAX_IN_RUN_PROMPTS: 2, // 单局主动救命引导上限（急救复活 + 连击保护）
   MOCK_DURATION_SEC: 3,
   UNIT_IDS: {
     REWARD_REVIVE: 'adunit-revive-placeholder',
     REWARD_DOUBLE: 'adunit-double-placeholder',
     REWARD_SKIN: 'adunit-skin-placeholder',
     REWARD_BUFF: 'adunit-buff-placeholder',
+    REWARD_COMBO: 'adunit-combo-placeholder',
+    REWARD_LUNCH_ALL: 'adunit-lunch-all-placeholder',
+    REWARD_CHALLENGE: 'adunit-challenge-placeholder',
+    REWARD_CHECKIN: 'adunit-checkin-placeholder',
     INTERSTITIAL: 'adunit-interstitial-placeholder',
     BANNER: 'adunit-banner-placeholder'
   }
@@ -487,10 +523,10 @@ const IAP_CONFIG = {
 const CONFIG = {
   maxCaughtStrikes: 3,       // 被抓 3 次结束（第 3 次可看激励视频复活 1 次）
   baseRoundSec: 65,          // 单局 45~75 秒高频节奏（09:00 -> 18:00）
-  deskRate: 13.0,            // 工位基础摸鱼收益 ¥/秒
-  colleagueRate: 15.0,       // 同事区收益 ¥/秒
-  pantryRate: 14.0,          // 茶水间听八卦收益 ¥/秒
-  restRate: 25.0,            // 休息区 2 倍收益（先进暂存袋，回工位落袋）
+  deskRate: 12.0,            // 工位基础摸鱼收益 ¥/秒
+  colleagueRate: 13.5,       // 同事区收益 ¥/秒
+  pantryRate: 13.0,          // 茶水间听八卦收益 ¥/秒
+  restRate: 15.0,            // 休息区高收益（先进暂存袋，回工位落袋）
   fishInterval: 0.45,
   banweiRiseBusy: 6.0,
   banweiDropSlack: 13.0,
@@ -526,16 +562,22 @@ const CONFIG = {
   npcChatTimeoutSec: 5.0,    // 同事茶话会 5 秒自动选择倒计时
   badgeCatchBonus: 120,      // 18:00 抓住狂奔长腿工牌彩蛋奖金
   pantryRedPacketInterval: 12.0,
-  pantryRedPacketBonus: 35,
+  pantryRedPacketBonus: 14,
   pantryRedPacketLife: 6.5,
   npcChatCooldown: 5.5,      // 同事互动对话冷却
   npcChatLockSec: 0.6,       // 同事互动弹窗防误触锁
-  universalEggInterval: [5.5, 7.5], // 全4区高频彩蛋刷新间隔
+  universalEggInterval: [7.5, 10.5], // 全4区高频彩蛋刷新间隔
   zoneTransitionSec: 0.18,   // 切区横向丝滑转场时长
   walkExitSec: 0.24,         // 模拟真人走过去：① 离场小跑时长
   walkDoorSec: 0.18,         // 模拟真人走过去：② 走廊推镜过门时长
   walkEnterSec: 0.24,        // 模拟真人走过去：③ 推门落位时长
-  maxSalaryMult: 3.5,        // 单帧摸鱼总倍率硬封顶
+  maxSalaryMult: 2.0,        // 单帧摸鱼总倍率硬封顶
+  maxRunCashMult: 1.8,       // 单局现金硬上限（超出 1:1 转为摸鱼积分）
+  finalSprintMult: 1.45,     // 17:30 下班冲刺倍率
+  afternoonTeaMult: 1.25,    // 15:00 下午茶倍率
+  emperorShowtimeMult: 1.5,  // 影帝时刻倍率
+  lunchAfternoonBonus: 0.12, // 午休鸡腿下午收益加成
+  l1SprintMult: 1.30,        // 第 1 关 17:30 新人冲刺倍率
   lunchBreakSec: 6.5,        // 12:00-14:00 午休干饭自由期时长
   lunchProgress: 0.333,      // 触发 12:00 午休时间节点的进度
   offworkAnimSec: 2.6,       // 18:00 光速打卡下班演出时长
@@ -639,6 +681,32 @@ const BOSS_PROFILES = {
     lunchLeaveQuote: '服务器先跑着，我去吃碗牛肉面，两点回来发版！',
     lunchReturnQuote: '两点了！谁刚才把测试服重启了？！',
     patrolQuote: '需求没做完？先加个班把接口联调了吧…'
+  },
+  director: {
+    id: 'director',
+    name: '冷面总监·K姐',
+    backKey: 'boss_director_back',
+    frontKey: 'boss_director_front',
+    angryKey: 'boss_director_angry',
+    trait: '镜头查岗极敏锐，爱杀回马枪',
+    catchFine: 0,
+    offworkQuote: '别溜！直播间复盘流量表还没交！',
+    lunchLeaveQuote: '午休两小时！两点开播前把脚本全过一遍！',
+    lunchReturnQuote: '倒计时准备开播！谁在镜头边缘发呆呢？！',
+    patrolQuote: 'GMV 曲线怎么还没拉起来？谁在后台划水？'
+  },
+  chairman: {
+    id: 'chairman',
+    name: '董事长·董总',
+    backKey: 'boss_chairman_back',
+    frontKey: 'boss_chairman_front',
+    angryKey: 'boss_chairman_angry',
+    trait: '终极威压，盯人极久且二段假回头',
+    catchFine: 0,
+    offworkQuote: '慢着！全员年终总结致辞还没听完呢！',
+    lunchLeaveQuote: '大家吃好喝好，下午两点咱们继续冲刺年度目标！',
+    lunchReturnQuote: '两点钟了！精神抖擞起来，我在主席台看着呢！',
+    patrolQuote: '年终奖发多少，就看各位今天表现了…'
   }
 };
 
@@ -729,6 +797,124 @@ const NPC_PROFILES = {
       '蹭蹭裤脚，给你加个幸运 Buff 喵',
       '晒太阳才是猫生正经事喵~',
       '本猫宣布今天全员提前下班喵！'
+    ]
+  },
+  npc_train_steward: {
+    id: 'npc_train_steward',
+    name: '乘务姐姐·小琳',
+    ico: '🚄',
+    bubbleColor: '#0284c7',
+    spriteKey: 'npc_train_steward',
+    chatGroup: 'buddy',
+    voiceKey: 'voice_npc_train',
+    bondPassive: '满级被动：隧道暗屏收益额外 +20%',
+    idleLines: [
+      '前方进长隧道，快抓紧摸鱼！',
+      '高铁信号一断，老板根本查不了岗~',
+      '需要热美式还是盲盒盒饭呀？',
+      '商务座老周刚才戴上降噪耳机啦',
+      '还有两站就到，沉住气继续摸！',
+      '餐车推过去帮你挡一下过道~',
+      '出差报销单记得找我盖章哦',
+      '隧道里漆黑一片，双倍工资冲！'
+    ]
+  },
+  npc_print_tech: {
+    id: 'npc_print_tech',
+    name: 'IT运维老铁·阿明',
+    spriteKey: 'npc_print_tech',
+    chatGroup: 'buddy',
+    voiceKey: 'voice_npc_print',
+    bondPassive: '满级被动：挡枪与预警延长效果 +25%',
+    idleLines: [
+      '别慌，我刚给老板电脑推了个系统大更新！',
+      '复印机卡纸我故意慢修，给你挡住过道~',
+      '路由器后台显示老板往这边过来了！',
+      '机械键盘拿去敲，哒哒响最像加班！'
+    ]
+  },
+  npc_canteen_auntie: {
+    id: 'npc_canteen_auntie',
+    name: '食堂王阿姨',
+    spriteKey: 'npc_canteen_auntie',
+    chatGroup: 'buddy',
+    voiceKey: 'voice_npc_canteen',
+    bondPassive: '满级被动：午休与食堂补贴额外 +20%',
+    idleLines: [
+      '小伙子瘦了，阿姨这勺大鸡腿稳稳给你颠满！',
+      '嘘！陈主管刚才也在左边窗口打菜呢~',
+      '后厨刚出锅炸鸡柳，我给你留了半份！',
+      '吃饱喝足才有力气摸鱼嘛！'
+    ]
+  },
+  npc_delivery_bro: {
+    id: 'npc_delivery_bro',
+    name: '外卖小哥·阿飞',
+    spriteKey: 'npc_delivery_bro',
+    chatGroup: 'buddy',
+    voiceKey: 'voice_npc_delivery',
+    bondPassive: '满级被动：电梯/切区跑动移速 +15%',
+    idleLines: [
+      '兄弟别慌，我帮你把电梯开门键按住三秒！',
+      '今天满减多两张免单券，分你一张！',
+      '林总刚才在 8 楼等电梯呢，先收手机！',
+      '五星好评给我点一个，祝你准点下班！'
+    ]
+  },
+  npc_camp_coach: {
+    id: 'npc_camp_coach',
+    name: '团建教练·阿凯',
+    spriteKey: 'npc_camp_coach',
+    chatGroup: 'buddy',
+    voiceKey: 'voice_npc_camp',
+    bondPassive: '满级被动：鼓掌/狂欢期收益 +15%',
+    idleLines: [
+      '掌声响起来！老板画饼你就使劲鼓掌！',
+      '下一个破冰游戏，我把你分到最划水那组！',
+      '老吴拿小喇叭过来了，我吹哨帮你岔开他！',
+      '草坪吹风比坐工位舒服多了对吧！'
+    ]
+  },
+  npc_live_host: {
+    id: 'npc_live_host',
+    name: '带货主播·薇薇',
+    spriteKey: 'npc_live_host',
+    chatGroup: 'gossip',
+    voiceKey: 'voice_npc_live',
+    bondPassive: '满级被动：直播间弹幕福袋 +25%',
+    idleLines: [
+      '三二一上链接！顺手领个部门福利再继续摸！',
+      '站补光灯灯架后面，摄像头完全拍不到你！',
+      '我有前置广角镜，K姐一抬脚我就提醒你！',
+      '家人们刷波弹幕，老板看数据正入迷呢！'
+    ]
+  },
+  npc_wfh_dog: {
+    id: 'npc_wfh_dog',
+    name: '居家柴犬·旺财',
+    spriteKey: 'npc_wfh_dog',
+    chatGroup: 'cat',
+    voiceKey: 'voice_npc_dog',
+    bondPassive: '满级被动：居家班味下降翻倍+每局免抓+1',
+    idleLines: [
+      '汪汪！（旺财叼着拖鞋蹭你腿，让你歇会儿~）',
+      '汪！（旺财听见视频连线响了，提前报警！）',
+      '呜~汪！（旺财从沙发底叼出个私房福利！）',
+      '呼噜呼噜…（一人一狗居家躺平就是爽！）'
+    ]
+  },
+  npc_gala_mc: {
+    id: 'npc_gala_mc',
+    name: '年会司仪·大鹏',
+    spriteKey: 'npc_gala_mc',
+    chatGroup: 'gossip',
+    voiceKey: 'voice_npc_gala',
+    bondPassive: '满级被动：尾牙抽奖福利翻倍',
+    idleLines: [
+      '让我们掌声有请今晚的摸鱼特等奖得主！',
+      '下一轮抽奖我悄悄把你名字多塞两张！',
+      '台上黑灯敬酒呢，台下抓紧全速摸！',
+      '佛跳墙刚上桌，吃完更有劲冲 18:00！'
     ]
   }
 };
@@ -895,7 +1081,7 @@ const SCENE_LAYOUT = {
 // 10 大关卡（覆盖原有工位/老板室 + 10 大新职场场景轮换）
 const LEVELS = [
   {
-    id: 1, name: '周一淡淡的死感', zone0Name: '工位', duration: 28, target: 190, starTargets: [120, 190, 240],
+    id: 1, name: '周一淡淡的死感', zone0Name: '工位', duration: 28, target: 220, starTargets: [155, 220, 285], levelPayMult: 1.00,
     bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.08, warnTime: 1.15, stareTime: 1.85,
     eventInterval: [18, 24], fakeoutChance: 0.0, fakeoutLateChance: 0.08,
     zonesUnlocked: false, isTutorial: true, tutorialDuration: 12, tutorialFreeCatches: 2,
@@ -906,9 +1092,9 @@ const LEVELS = [
     theme: { bgTop: '#172338', bgBot: '#24344d', wall: '#2c3d59', accent: '#60a5fa', weather: 'cloud' }
   },
   {
-    id: 2, name: '周二画饼大办公室', zone0Name: '老板室', duration: 52, target: 520, starTargets: [340, 520, 740],
-    bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.12, warnTime: 1.08, stareTime: 2.50,
-    eventInterval: [14, 19], fakeoutChance: 0.14, fakeoutLateChance: 0.15,
+    id: 2, name: '周二画饼大办公室', zone0Name: '老板室', duration: 52, target: 520, starTargets: [365, 520, 675], levelPayMult: 0.78,
+    bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.12, warnTime: 1.05, stareTime: 2.50,
+    eventInterval: [14, 19], fakeoutChance: 0.12, fakeoutLateChance: 0.15,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: false, snitchEnabled: false, eventRateMult: 1.0, badgeSpeedMult: 1.0,
     mainBg: 'bg_boss_office', mechanic: 'npc_zones',
@@ -917,91 +1103,91 @@ const LEVELS = [
     theme: { bgTop: '#2e1d14', bgBot: '#43281b', wall: '#4e3224', accent: '#fb923c', weather: 'steam' }
   },
   {
-    id: 3, name: '神秘复印室奇遇', zone0Name: '复印室', duration: 54, target: 650, starTargets: [420, 650, 920],
-    bossKey: 'lin', bossName: '林总', bossSpeed: 1.20, warnTime: 0.96, stareTime: 2.30,
-    eventInterval: [14, 19], fakeoutChance: 0.24, fakeoutLateChance: 0.24,
+    id: 3, name: '神秘复印室奇遇', zone0Name: '复印室', duration: 54, target: 650, starTargets: [455, 650, 845], levelPayMult: 0.98,
+    bossKey: 'lin', bossName: '林总', bossSpeed: 1.25, warnTime: 0.95, stareTime: 2.30,
+    eventInterval: [14, 19], fakeoutChance: 0.18, fakeoutLateChance: 0.24,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: false, eventRateMult: 1.05, badgeSpeedMult: 1.1,
     mainBg: 'bg_print_room', mechanic: 'print_jam',
-    zoneNpcs: { 1: 'npc_intern', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_print_tech', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
     sceneTag: 'meeting_room',
     theme: { bgTop: '#2a121b', bgBot: '#401826', wall: '#4a1f2e', accent: '#fb7185', weather: 'alert' }
   },
   {
-    id: 4, name: '员工食堂抢鸡腿', zone0Name: '食堂', duration: 56, target: 720, starTargets: [460, 720, 1020],
+    id: 4, name: '员工食堂抢鸡腿', zone0Name: '食堂', duration: 56, target: 720, starTargets: [505, 720, 935], levelPayMult: 1.14,
     bossKey: 'hr', bossName: '考勤HR·陈主管', bossSpeed: 1.26, warnTime: 0.88, stareTime: 2.40,
     eventInterval: [13, 18], fakeoutChance: 0.22, fakeoutLateChance: 0.22,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: false, eventRateMult: 1.15, badgeSpeedMult: 1.15,
     mainBg: 'bg_canteen', mechanic: 'canteen_leg',
-    zoneNpcs: { 1: 'npc_colleague', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_canteen_auntie', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
     sceneTag: 'milktea',
     theme: { bgTop: '#2c1f10', bgBot: '#4a3216', wall: '#573b1a', accent: '#fbbf24', weather: 'neon' }
   },
   {
-    id: 5, name: '早高峰电梯博弈', zone0Name: '电梯间', duration: 58, target: 850, starTargets: [550, 850, 1200],
-    bossKey: 'lin', bossName: '林总', bossSpeed: 1.32, warnTime: 0.82, stareTime: 2.40,
-    eventInterval: [13, 18], fakeoutChance: 0.28, fakeoutLateChance: 0.28,
+    id: 5, name: '早高峰电梯博弈', zone0Name: '电梯间', duration: 58, target: 850, starTargets: [595, 850, 1105], levelPayMult: 1.50,
+    bossKey: 'lin', bossName: '林总', bossSpeed: 1.32, warnTime: 0.80, stareTime: 2.40,
+    eventInterval: [13, 18], fakeoutChance: 0.26, fakeoutLateChance: 0.28,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: true, eventRateMult: 1.18, badgeSpeedMult: 1.2,
     mainBg: 'bg_elevator', mechanic: 'elevator',
-    zoneNpcs: { 1: 'npc_intern', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_delivery_bro', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
     sceneTag: 'monday_cloud',
     theme: { bgTop: '#162238', bgBot: '#253859', wall: '#1e293b', accent: '#38bdf8', weather: 'cloud' }
   },
   {
-    id: 6, name: '户外露营团建场', zone0Name: '露营地', duration: 60, target: 980, starTargets: [640, 980, 1380],
-    bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.36, warnTime: 0.78, stareTime: 2.55,
-    eventInterval: [13, 18], fakeoutChance: 0.26, fakeoutLateChance: 0.26,
+    id: 6, name: '户外露营团建场', zone0Name: '露营地', duration: 60, target: 980, starTargets: [685, 980, 1275], levelPayMult: 1.62,
+    bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.36, warnTime: 0.75, stareTime: 2.55,
+    eventInterval: [13, 18], fakeoutChance: 0.28, fakeoutLateChance: 0.28,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: false, eventRateMult: 1.2, badgeSpeedMult: 1.25,
     mainBg: 'bg_teambuilding', mechanic: 'teambuilding_clap',
-    zoneNpcs: { 1: 'npc_colleague', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_camp_coach', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
     sceneTag: 'sunset_orange',
     theme: { bgTop: '#143326', bgBot: '#1e4d3a', wall: '#1f513d', accent: '#4ade80', weather: 'sunset' }
   },
   {
-    id: 7, name: '出差高铁过隧道', zone0Name: '高铁车厢', duration: 62, target: 1120, starTargets: [740, 1120, 1580],
-    bossKey: 'laozhou', bossName: '技术总监老周', bossSpeed: 1.42, warnTime: 0.72, stareTime: 2.50,
-    eventInterval: [12, 17], fakeoutChance: 0.28, fakeoutLateChance: 0.28,
+    id: 7, name: '出差高铁过隧道', zone0Name: '高铁车厢', duration: 62, target: 1120, starTargets: [785, 1120, 1455], levelPayMult: 1.80,
+    bossKey: 'laozhou', bossName: '技术总监老周', bossSpeed: 1.42, warnTime: 0.70, stareTime: 2.50,
+    eventInterval: [12, 17], fakeoutChance: 0.30, fakeoutLateChance: 0.30,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: true, eventRateMult: 1.22, badgeSpeedMult: 1.3,
     mainBg: 'bg_highspeed_train', mechanic: 'train_tunnel',
-    zoneNpcs: { 1: 'npc_intern', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_train_steward', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
     sceneTag: 'monday_cloud',
     theme: { bgTop: '#172554', bgBot: '#1e3a8a', wall: '#1e293b', accent: '#60a5fa', weather: 'storm' }
   },
   {
-    id: 8, name: '公司带货直播间', zone0Name: '直播间', duration: 64, target: 1280, starTargets: [850, 1280, 1800],
-    bossKey: 'hr', bossName: '考勤HR·陈主管', bossSpeed: 1.48, warnTime: 0.66, stareTime: 2.55,
-    eventInterval: [12, 17], fakeoutChance: 0.30, fakeoutLateChance: 0.30,
+    id: 8, name: '公司带货直播间', zone0Name: '直播间', duration: 64, target: 1280, starTargets: [895, 1280, 1665], levelPayMult: 2.00,
+    bossKey: 'director', bossName: '冷面总监·K姐', bossSpeed: 1.48, warnTime: 0.65, stareTime: 2.55,
+    eventInterval: [12, 17], fakeoutChance: 0.32, fakeoutLateChance: 0.32,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: true, eventRateMult: 1.25, badgeSpeedMult: 1.35,
     mainBg: 'bg_live_studio', mechanic: 'live_danmu',
-    zoneNpcs: { 1: 'npc_colleague', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_live_host', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
     sceneTag: 'milktea',
     theme: { bgTop: '#2e1065', bgBot: '#4c1d95', wall: '#3b0764', accent: '#e879f9', weather: 'neon' }
   },
   {
-    id: 9, name: '居家远程防查岗', zone0Name: '居家书房', duration: 65, target: 1450, starTargets: [960, 1450, 2040],
+    id: 9, name: '居家远程防查岗', zone0Name: '居家书房', duration: 65, target: 1450, starTargets: [1015, 1450, 1885], levelPayMult: 2.22,
     bossKey: 'laozhou', bossName: '技术总监老周', bossSpeed: 1.52, warnTime: 0.62, stareTime: 2.60,
-    eventInterval: [12, 17], fakeoutChance: 0.32, fakeoutLateChance: 0.32,
+    eventInterval: [12, 17], fakeoutChance: 0.34, fakeoutLateChance: 0.34,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: true, eventRateMult: 1.25, badgeSpeedMult: 1.45,
     mainBg: 'bg_wfh_bedroom', mechanic: 'wfh_cam',
-    zoneNpcs: { 1: 'npc_intern', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_intern', 2: 'npc_pantry_gossip', 3: 'npc_wfh_dog' },
     sceneTag: 'sunset_orange',
     theme: { bgTop: '#163038', bgBot: '#1f444f', wall: '#1e293b', accent: '#38bdf8', weather: 'sunset' }
   },
   {
-    id: 10, name: '年终尾牙大礼堂', zone0Name: '尾牙礼堂', duration: 68, target: 1650, starTargets: [1100, 1650, 2250],
-    bossKey: 'lin', bossName: '林总', bossSpeed: 1.58, warnTime: 0.58, stareTime: 2.65,
-    eventInterval: [11, 16], fakeoutChance: 0.34, fakeoutLateChance: 0.34,
+    id: 10, name: '年终尾牙大礼堂', zone0Name: '尾牙礼堂', duration: 68, target: 1650, starTargets: [1155, 1650, 2145], levelPayMult: 2.45,
+    bossKey: 'chairman', bossName: '董事长·董总', bossSpeed: 1.58, warnTime: 0.58, stareTime: 2.65,
+    eventInterval: [11, 16], fakeoutChance: 0.35, fakeoutLateChance: 0.35,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: true, eventRateMult: 1.30, badgeSpeedMult: 1.65,
     mainBg: 'bg_annual_party', mechanic: 'annual_party',
     doubleFakeoutChance: 0.38, chainTurnChance: 0.35,
-    zoneNpcs: { 1: 'npc_colleague', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_gala_mc', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
     sceneTag: 'milktea',
     theme: { bgTop: '#450a0a', bgBot: '#7f1d1d', wall: '#450a0a', accent: '#facc15', weather: 'neon' }
   }
@@ -1048,18 +1234,19 @@ const LIGHT_ROGUE_CARDS = [
   { id: 'busyIncome', ico: '📊', tag: '稳健流', name: '假装加班费', desc: '松手装忙时仍保留 20% 保底收益' }
 ];
 
-// 大厅开局自愿激励视频增益二选一
+// 大厅/开局前移自愿激励视频增益三选一
 const OPENING_BUFFS = [
-  { id: 'cover_shield', name: '同事掩护盾', desc: '开局自带 1 次免抓掩护盾', ico: '🛡️' },
-  { id: 'early_warn', name: '预警提前 1 秒', desc: '本局老板预警提前 1.0 秒提示', ico: '⏰' }
+  { id: 'cover_shield', name: '同事掩护盾', desc: '开局免抓 1 次', ico: '🛡️' },
+  { id: 'trial_bluescreen', name: '蓝屏大招试用', desc: '开局定身老板 5 秒×2', ico: '💻' },
+  { id: 'golden_keyboard', name: '黄金键盘', desc: '摸鱼收益 +35%', ico: '⌨️' }
 ];
 
 // 皮肤柜配置（当 IAP_CONFIG.ENABLED === false 时仅支持看广告试用 1 局）
 const SKINS = [
-  { id: 'default', name: '原味显示器吗喽', desc: '经典 CRT 工位打工人造型', ico: '🖥️', isDefault: true },
-  { id: 'skin_suit', name: '西装吗喽', desc: '打上领带，装忙气场 +100%', ico: '🤵', isDefault: false },
-  { id: 'skin_coder', name: '程序员吗喽', desc: '格子衫配黑框镜，切屏极速', ico: '👨‍💻', isDefault: false },
-  { id: 'skin_balcony', name: '阳台阿强联动皮肤', desc: '限定联动款，自带松弛光环', ico: '🪴', isDefault: false }
+  { id: 'default', name: '原味显示器吗喽', desc: '经典 CRT 工位打工人造型', ico: '🖥️', isDefault: true, lobbyKey: 'char_malou_lobby', slackKey: 'char_malou_slack', workKey: 'char_malou_work', runKey: 'char_malou_offwork', panicKey: 'malou_panic', voiceKey: '', perkTag: '经典原型' },
+  { id: 'skin_suit', name: '西装吗喽', desc: '打上领带，装忙气场 +100%', ico: '🤵', isDefault: false, lobbyKey: 'char_malou_suit_slack', slackKey: 'char_malou_suit_slack', workKey: 'char_malou_suit_work', runKey: 'char_malou_suit_run', panicKey: 'char_malou_suit_panic', voiceKey: 'voice_skin_suit', perkTag: '👔 总监气场 · 工资条带西装水印' },
+  { id: 'skin_coder', name: '程序员吗喽', desc: '格子衫配黑框镜，切屏极速', ico: '👨‍💻', isDefault: false, lobbyKey: 'char_malou_coder_slack', slackKey: 'char_malou_coder_slack', workKey: 'char_malou_coder_work', runKey: 'char_malou_coder_run', panicKey: 'char_malou_coder_panic', voiceKey: 'voice_skin_coder', perkTag: '💻 极客切屏 · 工资条带代码水印' },
+  { id: 'skin_balcony', name: '阳台阿强联动皮肤', desc: '限定联动款，自带松弛光环', ico: '🪴', isDefault: false, lobbyKey: 'char_malou_balcony_slack', slackKey: 'char_malou_balcony_slack', workKey: 'char_malou_balcony_work', runKey: 'char_malou_balcony_run', panicKey: 'char_malou_balcony_panic', voiceKey: 'voice_skin_balcony', perkTag: '🪴 松弛度假 · 工资条带联动水印' }
 ];
 
 // 11 个搞笑职场称号（称号收集墙）
@@ -1109,7 +1296,7 @@ const SLACK_CODEX = [
   { id: 'paid_cat', ico: '🐱', name: '带薪撸猫', desc: '在休息区按住撸橘猫触发回血' },
   { id: 'lunch_leg', ico: '🍗', name: '午休炫鸡腿', desc: '12:00 午休选择去食堂加鸡腿' },
   { id: 'colleague_cover', ico: '🤝', name: '同事挡枪术', desc: '在同事区触发同事护盾免抓' },
-  { id: 'pantry_gossip', ico: '☕', name: '茶水间听瓜', desc: '在茶水间收到八卦情报或红包' },
+  { id: 'pantry_gossip', ico: '☕', name: '茶水间听瓜', desc: '在茶水间收到八卦情报或福利' },
   { id: 'badge_catcher', ico: '🏃', name: '狂奔追工牌', desc: '18:00 成功抓住长腿逃跑工牌' },
   { id: 'reverse_master', ico: '🔀', name: '反向摸鱼大师', desc: '在反向摸鱼事件下安全赚取工资' },
   { id: 'key_mash_king', ico: '⌨️', name: '极限狂敲王', desc: '老板盯人期敲满 8 下获劳模表彰' },
@@ -1338,7 +1525,7 @@ const NPC_CHAT_POOL_BY_ID = {
       prompt: '“救命，老板要的汇报 PPT 字体全乱了，你能帮我瞄一眼吗？”',
       options: [
         { label: '顺手帮她调好', desc: '默契+1 · 老板怀疑值清零', cost: 0, fx: { suspicion: -100 }, npcReply: '天呐你太厉害了！回头我请客！', playerReply: '小意思，排版对齐我最熟~' },
-        { label: '教她用快捷键', desc: '获 ¥35 感谢红包', cost: 0, fx: { salary: 35 }, npcReply: '学到了！这 ¥35 奶茶钱你收好！', playerReply: '哈哈不客气，血赚一杯奶茶！' }
+        { label: '教她用快捷键', desc: '获 ¥35 感谢福利', cost: 0, fx: { salary: 35 }, npcReply: '学到了！这 ¥35 奶茶钱你收好！', playerReply: '哈哈不客气，血赚一杯奶茶！' }
       ]
     },
     {
@@ -1395,7 +1582,7 @@ const NPC_CHAT_POOL_BY_ID = {
     {
       prompt: '“哥你说我这个月能顺利转正吗？”',
       options: [
-        { label: '给他加油打气', desc: '默契+1 · 获 ¥35 喜气红包', cost: 0, fx: { salary: 35 }, npcReply: '借哥吉言！转正请你吃大餐！', playerReply: '稳稳的，转正请我喝奶茶就行！' },
+        { label: '给他加油打气', desc: '默契+1 · 获 ¥35 喜气福利', cost: 0, fx: { salary: 35 }, npcReply: '借哥吉言！转正请你吃大餐！', playerReply: '稳稳的，转正请我喝奶茶就行！' },,
         { label: '分享老板喜好情报', desc: '看穿接下来 2 次假动作', cost: 0, fx: { predict: 2 }, npcReply: '原来老板喜欢看进度条满的表格！', playerReply: '拿捏老板喜好，职场第一课！' }
       ]
     }
@@ -1426,7 +1613,7 @@ const NPC_CHAT_POOL_BY_ID = {
       prompt: '“听说今年优秀摸鱼…啊不，优秀员工奖金翻倍！”',
       options: [
         { label: '打听具体怎么评', desc: '大招能量 +35% · 默契+1', cost: 0, fx: { ult: 35 }, npcReply: '多做交互少被抓，稳赢！', playerReply: '收到！大招能量瞬间充起来了！' },
-        { label: '先领个茶水间红包', desc: '直接 +¥50', cost: 0, fx: { salary: 50 }, npcReply: '来，见者有份！', playerReply: '谢谢强哥，先落袋为安！' }
+        { label: '先领个茶水间福利', desc: '直接 +¥50', cost: 0, fx: { salary: 50 }, npcReply: '来，见者有份！', playerReply: '谢谢强哥，先落袋为安！' }
       ]
     },
     {
@@ -1508,6 +1695,246 @@ const NPC_CHAT_POOL_BY_ID = {
       options: [
         { label: '拜托了橘总！', desc: '老板原地停住 5 秒 · 默契+1', cost: 0, fx: { stunBossSec: 5 }, npcReply: '看我的！喵呜撒娇攻击，老板走不动道啦！', playerReply: '橘总立大功！老板被猫拿捏了！' },
         { label: '还是低调躲好', desc: '暂存袋安全入账一半到总工资', cost: 0, fx: { bankHalfPocket: true }, npcReply: '稳健！安全第一喵！', playerReply: '落袋一半最安心！' }
+      ]
+    }
+  ],
+  npc_train_steward: [
+    {
+      prompt: '“前方即将进入 8 公里长隧道，没信号，老板查不了岗！”',
+      options: [
+        { label: '来盒高铁盲盒盒饭（花 ¥18）', desc: '默契+1 · 立即恢复 1 颗心 + 班味 -15%', cost: 18, fx: { heal: 1, banwei: -15 }, npcReply: '祝您用餐愉快，隧道里放心摸~', playerReply: '在高铁上炫盒饭摸鱼，太惬意了！' },
+        { label: '要杯热美式提神（免费）', desc: '大招能量 +35% · 预警延长 8 秒', cost: 0, fx: { ult: 35, warnExtendSec: 8 }, npcReply: '小心烫哦，前面车厢总监好像站起来了！', playerReply: '收到！乘务姐姐情报太及时了！' }
+      ]
+    },
+    {
+      prompt: '“小声点，前面商务座老周刚戴上降噪耳机闭眼了。”',
+      options: [
+        { label: '顺手帮发小零食（免费）', desc: '默契+1 · 立即入账 +¥32 福利', cost: 0, fx: { cash: 32 }, npcReply: '哈哈你真热心，这包坚果留给你补充体力！', playerReply: '带薪坐高铁还有零食拿，血赚！' },
+        { label: '借推车挡住过道（免费）', desc: '获得 1 次免抓挡枪护盾', cost: 0, fx: { shield: 1 }, npcReply: '我慢慢推过去帮你挡住视线 10 秒~', playerReply: '餐车战术启动，老板根本过不来！' }
+      ]
+    },
+    {
+      prompt: '“出差报销单需要我帮你盖个乘务章证明准点吗？”',
+      options: [
+        { label: '太需要了！（免费）', desc: '默契+1 · 未来 12 秒全区收益 +25%', cost: 0, fx: { speedBoostSec: 12, speedBoostMult: 1.25 }, npcReply: '盖好啦！出差补贴稳稳到手！', playerReply: '工作效率直接拉满，摸鱼都更理直气壮！' },
+        { label: '顺便问下几点到站（免费）', desc: '怀疑值清零 + 大招 +25%', cost: 0, fx: { suspicion: -100, ult: 25 }, npcReply: '还有两站就解放啦，沉住气！', playerReply: '胜利就在眼前，再摸最后两站！' }
+      ]
+    },
+    {
+      prompt: '“列车员刚巡检完，接下来 2 次老板回头是真是假我都听清了！”',
+      options: [
+        { label: '快剧透给我！（免费）', desc: '默契+1 · 看穿接下来 2 次真假回头', cost: 0, fx: { predict: 2 }, npcReply: '嘘，记好了，他这次大概率是假动作晃你！', playerReply: '高铁情报网名不虚传！' },
+        { label: '请你喝瓶气泡水（花 ¥12）', desc: '挡枪冷却清零 + 补贴 +¥36', cost: 12, fx: { resetCover: true, cash: 36 }, npcReply: '谢谢！有情况我第一时间拍你椅背！', playerReply: '有乘务姐姐照应，这趟差出得值！' }
+      ]
+    }
+  ],
+  npc_canteen_auntie: [
+    {
+      prompt: '“小伙子最近加班瘦了，阿姨这勺大鸡腿稳稳给你颠满！”',
+      options: [
+        { label: '加份秘制卤蛋鸡腿（花 ¥15）', desc: '默契+1 · 恢复 1 颗心 + 班味清零', cost: 15, fx: { heal: 1, banwei: -100 }, npcReply: '多吃点才有力气应付陈主管嘛！', playerReply: '阿姨手一点都不抖，亲人啊！' },
+        { label: '多盛一勺免费例汤（免费）', desc: '立即获得 +¥28 餐补 + 怀疑 -25%', cost: 0, fx: { cash: 28, suspicion: -25 }, npcReply: '慢点喝，陈主管还在窗口排队呢~', playerReply: '喝完热汤继续摸鱼！' }
+      ]
+    },
+    {
+      prompt: '“嘘！陈主管刚才也在打菜，他往左边窗口走了！”',
+      options: [
+        { label: '躲到打饭窗口盲区（免费）', desc: '默契+1 · 获得 1 层免抓护盾', cost: 0, fx: { shield: 1 }, npcReply: '往我餐台后面蹲一蹲，他看不见！', playerReply: '食堂盲区风水宝地！' },
+        { label: '趁乱多抢个鸡腿（免费）', desc: '10 秒收益 +25% + 怀疑 +10%', cost: 0, fx: { speedBoostSec: 10, speedBoostMult: 1.25, suspicion: 10 }, npcReply: '手速真快，今天鸡腿全归你！', playerReply: '抢到现烤鸡腿，干饭魂燃烧！' }
+      ]
+    },
+    {
+      prompt: '“今天食堂发水果酸奶，你要草莓味还是原味？”',
+      options: [
+        { label: '草莓味！顺便聊两句（免费）', desc: '默契+1 · 大招能量 +35%', cost: 0, fx: { ult: 35 }, npcReply: '甜甜蜜蜜上班才不苦嘛！', playerReply: '喝完酸奶，大招直接蓄力！' },
+        { label: '拿两杯分给同事（免费）', desc: '挡枪冷却清零 + 补贴 +¥24', cost: 0, fx: { resetCover: true, cash: 24 }, npcReply: '懂事！同事待会儿肯定帮你放风！', playerReply: '人情世故拿捏得死死的！' }
+      ]
+    },
+    {
+      prompt: '“后厨刚出锅一盘炸鸡柳，我偷偷给你留了半份！”',
+      options: [
+        { label: '太感动了炫光它！（免费）', desc: '默契+1 · 立即入账 +¥38', cost: 0, fx: { cash: 38 }, npcReply: '快吃快吃，别让考勤抓着！', playerReply: '带薪吃炸鸡柳，人生巅峰！' },
+        { label: '请阿姨帮忙看门（花 ¥10）', desc: '看穿接下来 2 次老板真假回头', cost: 10, fx: { predict: 2 }, npcReply: '放心，他一端盘子我就给你递眼神！', playerReply: '食堂情报局上线！' }
+      ]
+    }
+  ],
+  npc_delivery_bro: [
+    {
+      prompt: '“兄弟！电梯里信号差，我帮你把开门键按住三秒！”',
+      options: [
+        { label: '谢谢哥！顺便拿奶茶（免费）', desc: '默契+1 · 班味 -25% + 入账 +¥26', cost: 0, fx: { banwei: -25, cash: 26 }, npcReply: '不客气！这单备注写了要快，先溜了！', playerReply: '外卖小哥永远的神！' },
+        { label: '让他顺路去引走老板（花 ¥15）', desc: '获得 1 层挡枪护盾 + 怀疑清零', cost: 15, fx: { shield: 1, suspicion: -100 }, npcReply: '没问题，我去喊一嗓子“林总您的外卖到了”！', playerReply: '声东击西太绝了！' }
+      ]
+    },
+    {
+      prompt: '“我手里还有单加急冰美式，收件人写的是你们组？”',
+      options: [
+        { label: '帮签收领跑腿福利（免费）', desc: '默契+1 · 大招能量 +40%', cost: 0, fx: { ult: 40 }, npcReply: '谢啦兄弟，给你点个大大的赞！', playerReply: '互相帮忙，好运连连！' },
+        { label: '蹭一口冰美式提神（免费）', desc: '10 秒收益 +20% + 预警延长 8 秒', cost: 0, fx: { speedBoostSec: 10, speedBoostMult: 1.2, warnExtendSec: 8 }, npcReply: '小心林总在 8 楼等电梯呢！', playerReply: '提前知道楼层，稳稳避开！' }
+      ]
+    },
+    {
+      prompt: '“这栋楼电梯太慢了，我教你一招卡楼层躲查岗！”',
+      options: [
+        { label: '快教我！（免费）', desc: '默契+1 · 看穿接下来 2 次真假回头', cost: 0, fx: { predict: 2 }, npcReply: '看指示灯闪两下就是假停，直接继续摸！', playerReply: '电梯学大师实锤！' },
+        { label: '给个五星好评鼓励（免费）', desc: '挡枪冷却清零 + 班味 -15%', cost: 0, fx: { resetCover: true, banwei: -15 }, npcReply: '谢谢老铁，祝你今天准点下班！', playerReply: '五星好评换来满满好运！' }
+      ]
+    },
+    {
+      prompt: '“今天下单满减多了两张免单券，分你一张！”',
+      options: [
+        { label: '白嫖真香！（免费）', desc: '默契+1 · 立即入账 +¥35', cost: 0, fx: { cash: 35 }, npcReply: '哈哈拿去点下午茶，别跟老板客气！', playerReply: '今天省了一顿午饭钱！' },
+        { label: '留着当挡箭牌（免费）', desc: '恢复 1 颗心（未满时）+ 怀疑 -30%', cost: 0, fx: { heal: 1, suspicion: -30 }, npcReply: '有需要随时喊我外卖支援！', playerReply: '外卖救援队随时待命！' }
+      ]
+    }
+  ],
+  npc_camp_coach: [
+    {
+      prompt: '“露营团建开始！老板待会儿讲话，记得使劲鼓掌别露馅！”',
+      options: [
+        { label: '跟着教练学鼓掌节奏（免费）', desc: '默契+1 · 12 秒收益 +25%', cost: 0, fx: { speedBoostSec: 12, speedBoostMult: 1.25 }, npcReply: '对对对！眼神要真诚，心里可以摸鱼！', playerReply: '学会了，这叫氛围组顶级演技！' },
+        { label: '借口去搬矿泉水躲懒（免费）', desc: '怀疑值清零 + 班味 -20%', cost: 0, fx: { suspicion: -100, banwei: -20 }, npcReply: '快去草坪后面阴凉处歇会！', playerReply: '草坪吹风比工位舒服多了！' }
+      ]
+    },
+    {
+      prompt: '“下一个破冰游戏要分组了，我把你分到最划水那组！”',
+      options: [
+        { label: '教练太懂我了！（免费）', desc: '默契+1 · 获得 1 层免抓护盾', cost: 0, fx: { shield: 1 }, npcReply: '放心，你们组只需要在后面喊加油就行！', playerReply: '带薪露营就是这么快乐！' },
+        { label: '顺便摸一串烧烤摊福利（花 ¥12）', desc: '恢复 1 颗心 + 入账 +¥32', cost: 12, fx: { heal: 1, cash: 32 }, npcReply: '烤翅刚刷完酱，趁热吃！', playerReply: '团建唯一真香环节：吃烧烤！' }
+      ]
+    },
+    {
+      prompt: '“嘘，看到老吴拿小喇叭走过来没有？我帮你吹哨岔开他！”',
+      options: [
+        { label: '吹哨掩护我！（免费）', desc: '默契+1 · 预警延长 10 秒', cost: 0, fx: { warnExtendSec: 10 }, npcReply: '哔——全员集合做深蹲！老吴注意力被我引走了！', playerReply: '教练这波掩护满分！' },
+        { label: '趁机攒满大招能量（免费）', desc: '大招能量 +40%', cost: 0, fx: { ult: 40 }, npcReply: '加油，待会儿放个大招震慑全场！', playerReply: '团建摸鱼能量蓄满！' }
+      ]
+    },
+    {
+      prompt: '“户外抽奖箱还剩最后一个露营保温杯，猜猜归谁？”',
+      options: [
+        { label: '直接抱走！（免费）', desc: '默契+1 · 入账 +¥36', cost: 0, fx: { cash: 36 }, npcReply: '恭喜！露营摸鱼幸运星就是你！', playerReply: '白捡一个保温杯！' },
+        { label: '打听老板等会往哪巡逻（免费）', desc: '看穿接下来 2 次真假回头', cost: 0, fx: { predict: 2 }, npcReply: '他等会儿要去帐篷区转一圈，先假晃！', playerReply: '草坪雷达启动！' }
+      ]
+    }
+  ],
+  npc_live_host: [
+    {
+      prompt: '“家人们注意！直播间镜头正在扫工位，快配合演个爆单气氛！”',
+      options: [
+        { label: '狂发弹幕帮忙刷人气（免费）', desc: '默契+1 · 入账 +¥34 + 怀疑 -20%', cost: 0, fx: { cash: 34, suspicion: -20 }, npcReply: '哇感谢榜一打工人刷的好评，给你发福利！', playerReply: '顺手拿个直播间福袋！' },
+        { label: '躲到补光灯死角里（免费）', desc: '获得 1 层免抓护盾', cost: 0, fx: { shield: 1 }, npcReply: '站灯架后面，摄像头完全拍不到你！', playerReply: '灯光死角简直完美！' }
+      ]
+    },
+    {
+      prompt: '“3、2、1 上链接！老板刚去盯后台 GMV 数据了！”',
+      options: [
+        { label: '趁机全速冲刺一波（免费）', desc: '默契+1 · 10 秒收益 +25%', cost: 0, fx: { speedBoostSec: 10, speedBoostMult: 1.25 }, npcReply: '趁这波流量一起起飞！', playerReply: '直播间带薪冲浪太爽了！' },
+        { label: '喝口主播润喉茶歇会（免费）', desc: '班味 -30% + 大招 +30%', cost: 0, fx: { banwei: -30, ult: 30 }, npcReply: '罗汉果茶超解乏，快喝一口！', playerReply: '瞬间去班味！' }
+      ]
+    },
+    {
+      prompt: '“我手里有张测试用的超级优惠券，要帮你顺手折现成积分吗？”',
+      options: [
+        { label: '马上安排！（免费）', desc: '默契+1 · 立即入账 +¥38', cost: 0, fx: { cash: 38 }, npcReply: '叮！部门福利已到账，记得给直播点个赞~', playerReply: '带货直播间福利真多！' },
+        { label: '帮我看下陈主管啥时候进镜（免费）', desc: '看穿接下来 2 次真假回头', cost: 0, fx: { predict: 2 }, npcReply: '我有前置广角镜，他一抬脚我就提醒你！', playerReply: '广角镜反侦察启动！' }
+      ]
+    },
+    {
+      prompt: '“下播前还有个神秘盲盒，要不要拆开看看？”',
+      options: [
+        { label: '拼手气拆盲盒！（花 ¥12）', desc: '恢复 1 颗心 + 预警延长 8 秒', cost: 12, fx: { heal: 1, warnExtendSec: 8 }, npcReply: '哇拆出隐藏款急救包！', playerReply: '欧皇附体！' },
+        { label: '留着下次掩护用（免费）', desc: '挡枪冷却清零 + 怀疑清零', cost: 0, fx: { resetCover: true, suspicion: -100 }, npcReply: '下次陈主管查岗我直接拉他出镜！', playerReply: '这招真狠，我喜欢！' }
+      ]
+    }
+  ],
+  npc_print_tech: [
+    {
+      prompt: '“别慌，我刚刚给林总电脑推了个 20 分钟的系统大更新！”',
+      options: [
+        { label: '老铁真牛！趁机狂摸（免费）', desc: '默契+1 · 12 秒收益 +25%', cost: 0, fx: { speedBoostSec: 12, speedBoostMult: 1.25 }, npcReply: '正在配置 Windows 更新 1%，他一时半会盯不过来！', playerReply: 'IT 部门才是公司隐藏大Boss！' },
+        { label: '顺便帮我清理浏览器记录（免费）', desc: '怀疑值直接清零 + 班味 -15%', cost: 0, fx: { suspicion: -100, banwei: -15 }, npcReply: '全盘无痕清理完成，稳得一批！', playerReply: '安全感直接拉满！' }
+      ]
+    },
+    {
+      prompt: '“复印机卡纸了，我故意修慢点帮你把门挡住！”',
+      options: [
+        { label: '配合演技蹲着找螺丝（免费）', desc: '默契+1 · 获得 1 层免抓护盾', cost: 0, fx: { shield: 1 }, npcReply: '拿着这把扳手装样子，老板绝不怀疑你！', playerReply: '跨部门联防联控！' },
+        { label: '顺手把冗余耗材报废领补贴（免费）', desc: '入账 +¥32 + 大招 +25%', cost: 0, fx: { cash: 32, ult: 25 }, npcReply: '这笔办公经费我给你签字通过！', playerReply: 'IT 小哥太够意思了！' }
+      ]
+    },
+    {
+      prompt: '“我在路由器后台看到林总手机连上会议室 Wi-Fi 了。”',
+      options: [
+        { label: '快给我开个预警脚本！（免费）', desc: '默契+1 · 看穿接下来 2 次真假回头', cost: 0, fx: { predict: 2 }, npcReply: '已接入局域网探测，假动作一眼看穿！', playerReply: '科技改变摸鱼生活！' },
+        { label: '借我个机械键盘爽敲两下（免费）', desc: '大招能量 +40%', cost: 0, fx: { ult: 40 }, npcReply: '青轴声音超响，装忙效果一流！', playerReply: '哒哒哒一响，老板最放心！' }
+      ]
+    },
+    {
+      prompt: '“机房里备了冰阔落和备用心率药水，随便挑！”',
+      options: [
+        { label: '喝冰阔落去班味（免费）', desc: '默契+1 · 班味 -35% + 入账 +¥22', cost: 0, fx: { banwei: -35, cash: 22 }, npcReply: '快乐水下肚，烦恼全没有！', playerReply: '机房空调+冰阔落=天堂！' },
+        { label: '拿急救包保命（花 ¥15）', desc: '恢复 1 颗心 + 挡枪冷却清零', cost: 15, fx: { heal: 1, resetCover: true }, npcReply: '备好稳妥，万一被抓还能救回来！', playerReply: '有备无患，继续冲！' }
+      ]
+    }
+  ],
+  npc_wfh_dog: [
+    {
+      prompt: '“汪汪！（旺财叼着拖鞋蹭你腿，似乎在提醒你放松一下~）”',
+      options: [
+        { label: '狂揉旺财狗头 5 秒（免费）', desc: '默契+1 · 班味直接清零 + 怀疑 -30%', cost: 0, fx: { banwei: -100, suspicion: -30 }, npcReply: '呜~汪！（旺财开心打滚，帮你挡住摄像头！）', playerReply: '居家办公有小狗陪伴，幸福感爆棚！' },
+        { label: '喂一根磨牙肉干（花 ¥12）', desc: '获得 1 层挡枪护盾（旺财咬断网线）', cost: 12, fx: { shield: 1 }, npcReply: '汪！汪！（旺财守在书房门口当保安！）', playerReply: '旺财：这个家有我守着，放心摸！' }
+      ]
+    },
+    {
+      prompt: '“汪！（旺财冲着屏幕叫了两声，好像听见老周要发视频连线了！）”',
+      options: [
+        { label: '奖励旺财小饼干（免费）', desc: '默契+1 · 预警延长 10 秒', cost: 0, fx: { warnExtendSec: 10 }, npcReply: '汪呜~（旺财提前蹲守提醒你切屏！）', playerReply: '不愧是神犬，警觉性比雷达还高！' },
+        { label: '让旺财入镜卖萌混过去（免费）', desc: '看穿接下来 2 次查岗真假', cost: 0, fx: { predict: 2 }, npcReply: '汪！（老周看到旺财都忍不住笑场了！）', playerReply: '萌宠战术无敌！' }
+      ]
+    },
+    {
+      prompt: '“旺财从沙发底下叼出一个亮晶晶的私房福利！”',
+      options: [
+        { label: '笑纳旺财的孝敬（免费）', desc: '默契+1 · 立即入账 +¥38', cost: 0, fx: { cash: 38 }, npcReply: '汪汪！（今天加罐头，剩下的归你！）', playerReply: '旺财连私房钱都掏出来了！' },
+        { label: '和旺财一起睡个回笼觉（免费）', desc: '大招能量 +40%', cost: 0, fx: { ult: 40 }, npcReply: '呼噜呼噜…（一人一狗满血复活！）', playerReply: '居家回笼觉充能 100%！' }
+      ]
+    },
+    {
+      prompt: '“旺财把居家睡衣抱过来，示意你穿舒服点继续摸！”',
+      options: [
+        { label: '开启居家懒人模式（免费）', desc: '默契+1 · 12 秒收益 +25%', cost: 0, fx: { speedBoostSec: 12, speedBoostMult: 1.25 }, npcReply: '汪！（家里我最大，老板管不着！）', playerReply: '穿着睡衣赚工资，神仙日子！' },
+        { label: '给旺财顺顺毛保平安（花 ¥10）', desc: '恢复 1 颗心 + 挡枪冷却清零', cost: 10, fx: { heal: 1, resetCover: true }, npcReply: '汪！（旺财给你一个大大的狗爪印祝福！）', playerReply: '摸完旺财又满血了！' }
+      ]
+    }
+  ],
+  npc_gala_mc: [
+    {
+      prompt: '“尾牙狂欢夜！下一轮抽特等奖，我悄悄把你名字多塞两张！”',
+      options: [
+        { label: '太够意思了！（免费）', desc: '默契+1 · 立即入账 +¥45 年终抽奖金', cost: 0, fx: { cash: 45 }, npcReply: '嘘！中了请我喝奶茶就行！', playerReply: '年终尾牙直接起飞！' },
+        { label: '给我发张免罚金牌（花 ¥18）', desc: '获得 1 层免抓护盾 + 班味清零', cost: 18, fx: { shield: 1, banwei: -100 }, npcReply: '今晚过年，谁也别想扣你工资！', playerReply: '有免罚金牌在手，稳如泰山！' }
+      ]
+    },
+    {
+      prompt: '“林总等会儿要上台敬酒，台下这片黑灯正好方便摸鱼！”',
+      options: [
+        { label: '借舞台灯光掩护全速摸（免费）', desc: '默契+1 · 12 秒收益 +25%', cost: 0, fx: { speedBoostSec: 12, speedBoostMult: 1.25 }, npcReply: '音乐起！灯光暗下来，开始狂飙！', playerReply: '台上一片欢呼，台下疯狂进账！' },
+        { label: '请司仪帮我看住主桌（免费）', desc: '看穿接下来 2 次真假回头', cost: 0, fx: { predict: 2 }, npcReply: '我在台上居高临下看得一清二楚，包在我身上！', playerReply: '高空鹰眼司仪上线！' }
+      ]
+    },
+    {
+      prompt: '“年会游戏缺个气氛组，上台领个纪念奖吧！”',
+      options: [
+        { label: '领个阳光普照大礼包（免费）', desc: '默契+1 · 大招能量 +45%', cost: 0, fx: { ult: 45 }, npcReply: '谢谢捧场，后台能量直接给你加满！', playerReply: '纪念奖也能蓄满大招！' },
+        { label: '把奖品分给同事换人脉（免费）', desc: '挡枪冷却清零 + 怀疑清零', cost: 0, fx: { resetCover: true, suspicion: -100 }, npcReply: '全桌都成了你的掩护队友！', playerReply: '尾牙社交牛人！' }
+      ]
+    },
+    {
+      prompt: '“最后一道大菜佛跳墙上桌啦，吃完更有劲迎战 18:00！”',
+      options: [
+        { label: '狠狠炫两大勺（免费）', desc: '默契+1 · 恢复 1 颗心 + 入账 +¥28', cost: 0, fx: { heal: 1, cash: 28 }, npcReply: '吃饱喝足，今晚奖金翻倍冲！', playerReply: '年会佛跳墙真香！' },
+        { label: '偷偷打包一份带回家（免费）', desc: '预警延长 10 秒 + 班味 -25%', cost: 0, fx: { warnExtendSec: 10, banwei: -25 }, npcReply: '打包盒我都给你准备好了！', playerReply: '吃不完兜着走，绝不浪费！' }
       ]
     }
   ]
@@ -1721,15 +2148,23 @@ const AD_SLOTS = {
   REWARD_DOUBLE: 'REWARD_DOUBLE',
   REWARD_SKIN: 'REWARD_SKIN',
   REWARD_BUFF: 'REWARD_BUFF',
+  REWARD_COMBO: 'REWARD_COMBO',
+  REWARD_LUNCH_ALL: 'REWARD_LUNCH_ALL',
+  REWARD_CHALLENGE: 'REWARD_CHALLENGE',
+  REWARD_CHECKIN: 'REWARD_CHECKIN',
   INTERSTITIAL: 'INTERSTITIAL',
   BANNER: 'BANNER'
 };
 
 const SLOT_TITLES = {
-  REWARD_REVIVE: '复活清零被抓次数',
-  REWARD_DOUBLE: '本局工资翻倍',
-  REWARD_SKIN: '限定皮肤单局试用',
-  REWARD_BUFF: '开局自愿增益',
+  REWARD_REVIVE: '急救回满 3 颗心 + 护盾',
+  REWARD_DOUBLE: '本局工资补齐 / 翻倍冲星',
+  REWARD_SKIN: '限定皮肤单局免费试穿',
+  REWARD_BUFF: '开局免费增益三选一',
+  REWARD_COMBO: '连击保护：保住贪心倍率',
+  REWARD_LUNCH_ALL: '三样午休我全都要',
+  REWARD_CHALLENGE: '今日挑战激励福利',
+  REWARD_CHECKIN: '签到奖励双倍领取',
   INTERSTITIAL: '插屏广告',
   BANNER: '底部横幅'
 };
@@ -1743,7 +2178,10 @@ function createAdManager(wxApi, storage, options) {
   const runQuota = {
     promptsShown: 0,
     reviveUsed: false,
-    doubleUsed: false
+    doubleUsed: false,
+    comboUsed: false,
+    lunchAllUsed: false,
+    refusedThisRun: {}
   };
 
   let mockOverlay = null;
@@ -1762,6 +2200,9 @@ function createAdManager(wxApi, storage, options) {
     runQuota.promptsShown = 0;
     runQuota.reviveUsed = false;
     runQuota.doubleUsed = false;
+    runQuota.comboUsed = false;
+    runQuota.lunchAllUsed = false;
+    runQuota.refusedThisRun = {};
   }
 
   function getRunQuota() {
@@ -1769,8 +2210,31 @@ function createAdManager(wxApi, storage, options) {
       promptsShown: runQuota.promptsShown,
       maxInRunPrompts: cfg.MAX_IN_RUN_PROMPTS,
       reviveUsed: runQuota.reviveUsed,
-      doubleUsed: runQuota.doubleUsed
+      doubleUsed: runQuota.doubleUsed,
+      comboUsed: runQuota.comboUsed,
+      lunchAllUsed: runQuota.lunchAllUsed
     };
+  }
+
+  function recordSlotRefusal(slot) {
+    if (!slot) return;
+    runQuota.refusedThisRun[slot] = true;
+    if (storage && typeof storage.recordAdRefusal === 'function') {
+      storage.recordAdRefusal(slot);
+    }
+  }
+
+  function shouldOfferSlot(slot) {
+    if (!slot) return true;
+    if (runQuota.refusedThisRun && runQuota.refusedThisRun[slot]) return false;
+    if (storage && typeof storage.getAdRefusalStreak === 'function') {
+      const streak = storage.getAdRefusalStreak(slot);
+      if (streak >= 3) {
+        const runs = (storage.get().analytics && storage.get().analytics.runEndCount) || 0;
+        if (runs % 2 !== 0) return false;
+      }
+    }
+    return true;
   }
 
   function canShowInRunAd(slot) {
@@ -1778,9 +2242,15 @@ function createAdManager(wxApi, storage, options) {
       if (runQuota.reviveUsed) return false;
       return runQuota.promptsShown < cfg.MAX_IN_RUN_PROMPTS;
     }
-    if (slot === AD_SLOTS.REWARD_DOUBLE) {
-      if (runQuota.doubleUsed) return false;
+    if (slot === AD_SLOTS.REWARD_COMBO) {
+      if (runQuota.comboUsed) return false;
       return runQuota.promptsShown < cfg.MAX_IN_RUN_PROMPTS;
+    }
+    if (slot === AD_SLOTS.REWARD_DOUBLE) {
+      return !runQuota.doubleUsed;
+    }
+    if (slot === AD_SLOTS.REWARD_LUNCH_ALL) {
+      return !runQuota.lunchAllUsed;
     }
     return true;
   }
@@ -1789,9 +2259,16 @@ function createAdManager(wxApi, storage, options) {
     if (slot === AD_SLOTS.REWARD_REVIVE) {
       runQuota.reviveUsed = true;
       runQuota.promptsShown += 1;
+    } else if (slot === AD_SLOTS.REWARD_COMBO) {
+      runQuota.comboUsed = true;
+      runQuota.promptsShown += 1;
     } else if (slot === AD_SLOTS.REWARD_DOUBLE) {
       runQuota.doubleUsed = true;
-      runQuota.promptsShown += 1;
+    } else if (slot === AD_SLOTS.REWARD_LUNCH_ALL) {
+      runQuota.lunchAllUsed = true;
+    }
+    if (storage && typeof storage.resetAdRefusal === 'function') {
+      storage.resetAdRefusal(slot);
     }
   }
 
@@ -1906,7 +2383,7 @@ function createAdManager(wxApi, storage, options) {
       function onClose(res) {
         if (typeof ad.offClose === 'function') ad.offClose(onClose);
         if (typeof ad.offError === 'function') ad.offError(onError);
-        const ended = !res || res.isEnded;
+        const ended = Boolean(res && res.isEnded);
         if (ended) {
           markInRunSlotUsed(slot);
           track('ad_complete', { slot: slot, mock: false, targetId: cb.targetId || '' });
@@ -1921,7 +2398,14 @@ function createAdManager(wxApi, storage, options) {
       function onError(err) {
         if (typeof ad.offClose === 'function') ad.offClose(onClose);
         if (typeof ad.offError === 'function') ad.offError(onError);
-        const failRes = { ok: false, rewarded: false, reason: 'ad_error', error: err, slot: slot };
+        const failRes = {
+          ok: false,
+          rewarded: false,
+          reason: 'ad_error',
+          friendlyMsg: '老板把网线拔了，稍后再试',
+          error: err,
+          slot: slot
+        };
         if (cb.onFail) cb.onFail(failRes);
         done(failRes);
       }
@@ -1946,6 +2430,9 @@ function createAdManager(wxApi, storage, options) {
   }
 
   function showInterstitial(scene) {
+    if (!cfg.INTERSTITIAL_ENABLED) {
+      return Promise.resolve({ ok: false, reason: 'disabled_by_config' });
+    }
     if (!isInterstitialAllowedScene(scene)) {
       return Promise.resolve({ ok: false, reason: 'blocked_in_gameplay' });
     }
@@ -1974,6 +2461,10 @@ function createAdManager(wxApi, storage, options) {
   }
 
   function showBanner(scene, layout) {
+    if (!cfg.BANNER_ENABLED) {
+      hideBanner();
+      return { ok: false, reason: 'disabled_by_config' };
+    }
     if (!isInterstitialAllowedScene(scene)) {
       hideBanner();
       return { ok: false, reason: 'blocked_in_gameplay' };
@@ -2021,6 +2512,8 @@ function createAdManager(wxApi, storage, options) {
     resetRunQuota: resetRunQuota,
     getRunQuota: getRunQuota,
     canShowInRunAd: canShowInRunAd,
+    recordSlotRefusal: recordSlotRefusal,
+    shouldOfferSlot: shouldOfferSlot,
     showRewardedVideo: showRewardedVideo,
     showReviveAd: function (cb) {
       return showRewardedVideo(AD_SLOTS.REWARD_REVIVE, cb);
@@ -2035,6 +2528,18 @@ function createAdManager(wxApi, storage, options) {
     showOpeningBuffAd: function (buffId, cb) {
       const optsCb = Object.assign({}, cb || {}, { targetId: buffId });
       return showRewardedVideo(AD_SLOTS.REWARD_BUFF, optsCb);
+    },
+    showComboSaveAd: function (cb) {
+      return showRewardedVideo(AD_SLOTS.REWARD_COMBO, cb);
+    },
+    showLunchAllAd: function (cb) {
+      return showRewardedVideo(AD_SLOTS.REWARD_LUNCH_ALL, cb);
+    },
+    showChallengeAd: function (cb) {
+      return showRewardedVideo(AD_SLOTS.REWARD_CHALLENGE, cb);
+    },
+    showCheckinDoubleAd: function (cb) {
+      return showRewardedVideo(AD_SLOTS.REWARD_CHECKIN, cb);
     },
     showInterstitial: showInterstitial,
     showBanner: showBanner,
@@ -2069,6 +2574,9 @@ const SFX_PATHS = {
   lunchBell: 'assets/sfx/sfx_lunch_bell.wav',
   codexUnlock: 'assets/sfx/sfx_codex_unlock.wav',
   checkinReward: 'assets/sfx/sfx_checkin_reward.wav',
+  adRewardFanfare: 'assets/sfx/sfx_ad_reward_fanfare.wav',
+  comboBreakAlert: 'assets/sfx/sfx_combo_break_alert.wav',
+  skinEquip: 'assets/sfx/sfx_skin_equip.wav',
 
   // 21 条多角色中文配音
   voice_boss_laowu_warn: 'assets/sfx/voice_boss_laowu_warn.mp3',
@@ -2079,6 +2587,10 @@ const SFX_PATHS = {
   voice_boss_hr_caught: 'assets/sfx/voice_boss_hr_caught.mp3',
   voice_boss_laozhou_warn: 'assets/sfx/voice_boss_laozhou_warn.mp3',
   voice_boss_laozhou_caught: 'assets/sfx/voice_boss_laozhou_caught.mp3',
+  voice_boss_chairman_warn: 'assets/sfx/voice_boss_chairman_warn.mp3',
+  voice_boss_chairman_caught: 'assets/sfx/voice_boss_chairman_caught.mp3',
+  voice_boss_director_warn: 'assets/sfx/voice_boss_director_warn.mp3',
+  voice_boss_director_caught: 'assets/sfx/voice_boss_director_caught.mp3',
 
   voice_player_slack: 'assets/sfx/voice_player_slack.mp3',
   voice_player_clutch: 'assets/sfx/voice_player_clutch.mp3',
@@ -2087,13 +2599,27 @@ const SFX_PATHS = {
   voice_player_lunch: 'assets/sfx/voice_player_lunch.mp3',
   voice_l1_colleague_tease: 'assets/sfx/voice_l1_colleague_tease.mp3',
   voice_l1_first_clear: 'assets/sfx/voice_l1_first_clear.mp3',
+  voice_l1_tutorial_start: 'assets/sfx/voice_l1_tutorial_start.mp3',
+  voice_ad_double_cheer: 'assets/sfx/voice_ad_double_cheer.mp3',
+  voice_lunch_all_in: 'assets/sfx/voice_lunch_all_in.mp3',
+  voice_skin_suit: 'assets/sfx/voice_skin_suit.mp3',
+  voice_skin_coder: 'assets/sfx/voice_skin_coder.mp3',
+  voice_skin_balcony: 'assets/sfx/voice_skin_balcony.mp3',
 
   voice_npc_colleague: 'assets/sfx/voice_npc_colleague.mp3',
   voice_npc_colleague_cover: 'assets/sfx/voice_npc_colleague_cover.mp3',
   voice_npc_gossip: 'assets/sfx/voice_npc_gossip.mp3',
   voice_npc_intern: 'assets/sfx/voice_npc_intern.mp3',
   voice_npc_hr_sister: 'assets/sfx/voice_npc_hr_sister.mp3',
-  voice_npc_cat: 'assets/sfx/voice_npc_cat.wav'
+  voice_npc_cat: 'assets/sfx/voice_npc_cat.wav',
+  voice_npc_train: 'assets/sfx/voice_npc_train.mp3',
+  voice_npc_canteen: 'assets/sfx/voice_npc_canteen.mp3',
+  voice_npc_delivery: 'assets/sfx/voice_npc_delivery.mp3',
+  voice_npc_camp: 'assets/sfx/voice_npc_camp.mp3',
+  voice_npc_live: 'assets/sfx/voice_npc_live.mp3',
+  voice_npc_print: 'assets/sfx/voice_npc_print.mp3',
+  voice_npc_gala: 'assets/sfx/voice_npc_gala.mp3',
+  voice_npc_dog: 'assets/sfx/voice_npc_dog.wav'
 };
 
 const MUTE_KEY = 'moyu_wx_muted';
@@ -2107,6 +2633,9 @@ function createAudioManager(wxApi) {
   let bgmPlaying = false;
   let bgmWantPlaying = false;
   let activeVoiceTrack = null;
+  let activeVoicePriority = 0;
+  let activeVoiceEndsAt = 0;
+  const voiceLastPlayedByPrio = { 1: 0, 2: 0, 3: 0 };
 
   try {
     if (wxApi && typeof wxApi.getStorageSync === 'function') {
@@ -2202,6 +2731,16 @@ function createAudioManager(wxApi) {
       }
     } catch (e) {}
     activeVoiceTrack = null;
+    activeVoicePriority = 0;
+    activeVoiceEndsAt = 0;
+  }
+
+  function getVoicePriority(name, opts) {
+    if (opts && typeof opts.priority === 'number') return opts.priority;
+    const s = String(name || '');
+    if (s.indexOf('voice_boss_') === 0) return 3;
+    if (s.indexOf('voice_player_') === 0 || s.indexOf('voice_l1_first_clear') === 0 || s.indexOf('voice_l1_tutorial') === 0 || s.indexOf('voice_ad_') === 0 || s.indexOf('voice_lunch_') === 0) return 2;
+    return 1;
   }
 
   function unlock() {
@@ -2290,13 +2829,34 @@ function createAudioManager(wxApi) {
       if (keyStr.indexOf('_caught') !== -1) return play('caught', opts);
       return false;
     }
+    const o = opts || {};
+    const now = Date.now();
+    const prio = getVoicePriority(name, o);
+    if (activeVoiceTrack && now < activeVoiceEndsAt && prio < activeVoicePriority) {
+      return false;
+    }
+    const cooldownMs = typeof o.cooldownMs === 'number' ? o.cooldownMs : 2500;
+    if (!o.force && (now - (voiceLastPlayedByPrio[prio] || 0)) < cooldownMs) {
+      return false;
+    }
+
     stopVoice();
     const track = pool[0];
-    const o = opts || {};
     try {
       const c = track.ctx;
       c.volume = typeof o.volume === 'number' ? Math.max(0, Math.min(1, o.volume)) : 0.92;
+      const clearActive = function () {
+        if (activeVoiceTrack === track) {
+          activeVoiceTrack = null;
+          activeVoicePriority = 0;
+          activeVoiceEndsAt = 0;
+        }
+      };
       if (track.kind === 'wx') {
+        if (typeof c.onEnded === 'function' && !track._endedBound) {
+          track._endedBound = true;
+          c.onEnded(clearActive);
+        }
         if (typeof c.stop === 'function') {
           try { c.stop(); } catch (e) {}
         }
@@ -2305,15 +2865,31 @@ function createAudioManager(wxApi) {
           if (p && typeof p.catch === 'function') p.catch(function () {});
         }
       } else {
+        if (typeof c.addEventListener === 'function' && !track._endedBound) {
+          track._endedBound = true;
+          c.addEventListener('ended', clearActive);
+        }
         c.currentTime = 0;
         const p = c.play();
         if (p && typeof p.catch === 'function') p.catch(function () {});
       }
       activeVoiceTrack = track;
+      activeVoicePriority = prio;
+      activeVoiceEndsAt = now + 4500;
+      voiceLastPlayedByPrio[prio] = now;
       return true;
     } catch (e) {
       return false;
     }
+  }
+
+  function resumeFromInterruption() {
+    if (muted) return false;
+    if (bgmWantPlaying) {
+      bgmPlaying = false;
+      return startBgm();
+    }
+    return false;
   }
 
   function setMuted(val) {
@@ -2344,6 +2920,7 @@ function createAudioManager(wxApi) {
     stopVoice: stopVoice,
     startBgm: startBgm,
     stopBgm: stopBgm,
+    resumeFromInterruption: resumeFromInterruption,
     isMuted: function () { return muted; },
     setMuted: setMuted,
     toggleMute: toggleMute
@@ -2363,6 +2940,7 @@ const {
 } = require('./config');
 
 const STORAGE_KEY = 'moyu_wx_save_v1';
+const SCHEMA_VERSION = 2;
 
 // 基础敏感词过滤列表（使用 Unicode 转义避免源码明文残留）
 const BLOCKED_TERMS = [
@@ -2396,6 +2974,7 @@ function formatDateKey(dateObj) {
 function createDefaultSave(todayStr) {
   const today = todayStr || formatDateKey();
   return {
+    schemaVersion: SCHEMA_VERSION,
     unlockedLevel: 1,
     stars: {},
     slackingPoints: 0,
@@ -2444,6 +3023,11 @@ function createDefaultSave(todayStr) {
     lastChallengeClearDate: '',
     slackCodex: [],
     totalNpcChats: 0,
+
+    // V9 广告降频、每日福利次数与分层引导记录
+    adRefuseStreak: {},
+    adDailyUsage: { date: today, checkinDouble: 0, challengeAd: 0 },
+    guidesSeen: { l2Zone: false, l3Reverse: false, highSusp: false },
 
     // V2 无尽摸鱼狂飙战绩
     endlessBestWave: 0,
@@ -2502,6 +3086,10 @@ function createStorage(wxApi) {
     if (typeof merged.lastCheckinDate !== 'string') merged.lastCheckinDate = '';
     if (typeof merged.lastChallengeClearDate !== 'string') merged.lastChallengeClearDate = '';
     if (typeof merged.totalNpcChats !== 'number') merged.totalNpcChats = 0;
+    merged.adRefuseStreak = Object.assign({}, def.adRefuseStreak, (raw && raw.adRefuseStreak) || {});
+    merged.adDailyUsage = Object.assign({}, def.adDailyUsage, (raw && raw.adDailyUsage) || {});
+    merged.guidesSeen = Object.assign({}, def.guidesSeen, (raw && raw.guidesSeen) || {});
+    merged.schemaVersion = SCHEMA_VERSION;
     if (!Array.isArray(merged.iap.ownedProducts)) merged.iap.ownedProducts = [];
     if (!Array.isArray(merged.analytics.activeDates)) merged.analytics.activeDates = [def.analytics.firstVisitDate];
     if (!Array.isArray(merged.analytics.recentRuns)) merged.analytics.recentRuns = [];
@@ -2538,17 +3126,25 @@ function createStorage(wxApi) {
       };
       changed = true;
     }
+    if (!data.adDailyUsage || data.adDailyUsage.date !== today) {
+      data.adDailyUsage = { date: today, checkinDouble: 0, challengeAd: 0 };
+      changed = true;
+    }
     if (changed) save();
     return data.daily;
   }
 
   function load() {
+    let migrated = false;
     try {
       const raw = wxApi && typeof wxApi.getStorageSync === 'function' ? wxApi.getStorageSync(STORAGE_KEY) : null;
       if (raw && typeof raw === 'object') {
+        migrated = !raw.schemaVersion || raw.schemaVersion < SCHEMA_VERSION;
         data = mergeSave(raw);
       } else if (typeof raw === 'string' && raw.length > 0) {
-        data = mergeSave(JSON.parse(raw));
+        const parsed = JSON.parse(raw);
+        migrated = !parsed.schemaVersion || parsed.schemaVersion < SCHEMA_VERSION;
+        data = mergeSave(parsed);
       } else {
         data = createDefaultSave();
       }
@@ -2556,6 +3152,7 @@ function createStorage(wxApi) {
       data = createDefaultSave();
     }
     ensureDailyReset();
+    if (migrated) save();
     return data;
   }
 
@@ -2661,19 +3258,28 @@ function createStorage(wxApi) {
 
   function getSkinsState() {
     const iapEnabled = !!(IAP_CONFIG && IAP_CONFIG.ENABLED);
+    const curEq = data.skins.equipped || 'default';
+    const curEqValid = curEq === 'default'
+      || data.skins.owned.indexOf(curEq) !== -1
+      || (data.skins.trialSkinId === curEq && (data.skins.trialRunsLeft || 0) > 0);
+    const activeId = curEqValid ? curEq : 'default';
     return SKINS.map(function (s) {
       const owned = s.isDefault || data.skins.owned.indexOf(s.id) !== -1;
       const onTrial = data.skins.trialSkinId === s.id && (data.skins.trialRunsLeft || 0) > 0;
-      const activeId = (data.skins.trialSkinId && data.skins.trialRunsLeft > 0) ? data.skins.trialSkinId : data.skins.equipped;
       return {
         id: s.id,
         name: s.name,
         desc: s.desc,
         ico: s.ico,
+        lobbyKey: s.lobbyKey,
+        slackKey: s.slackKey,
+        workKey: s.workKey,
+        voiceKey: s.voiceKey,
+        perkTag: s.perkTag,
         owned: owned,
         onTrial: onTrial,
         equipped: activeId === s.id,
-        canTrialByAd: !owned,
+        canTrialByAd: !owned && !onTrial,
         canBuy: iapEnabled && !owned
       };
     });
@@ -2684,6 +3290,7 @@ function createStorage(wxApi) {
     if (!valid) return false;
     data.skins.trialSkinId = skinId;
     data.skins.trialRunsLeft = 1;
+    data.skins.equipped = skinId;
     save();
     return true;
   }
@@ -2694,6 +3301,10 @@ function createStorage(wxApi) {
     data.skins.trialRunsLeft = Math.max(0, (data.skins.trialRunsLeft || 0) - 1);
     if (data.skins.trialRunsLeft === 0) {
       data.skins.trialSkinId = null;
+      const stillOwned = used === 'default' || data.skins.owned.indexOf(used) !== -1;
+      if (data.skins.equipped === used && !stillOwned) {
+        data.skins.equipped = 'default';
+      }
     }
     save();
     return used;
@@ -2703,9 +3314,7 @@ function createStorage(wxApi) {
     const isOwned = skinId === 'default' || data.skins.owned.indexOf(skinId) !== -1;
     const isTrial = data.skins.trialSkinId === skinId && (data.skins.trialRunsLeft || 0) > 0;
     if (!isOwned && !isTrial) return false;
-    if (isOwned) {
-      data.skins.equipped = skinId;
-    }
+    data.skins.equipped = skinId;
     save();
     return true;
   }
@@ -2877,6 +3486,50 @@ function createStorage(wxApi) {
     data.totalNpcChats = (data.totalNpcChats || 0) + 1;
     save();
     return data.totalNpcChats;
+  }
+
+  function recordAdRefusal(slot) {
+    if (!slot) return 0;
+    data.adRefuseStreak = data.adRefuseStreak || {};
+    data.adRefuseStreak[slot] = (data.adRefuseStreak[slot] || 0) + 1;
+    save();
+    return data.adRefuseStreak[slot];
+  }
+
+  function resetAdRefusal(slot) {
+    if (!slot) return;
+    data.adRefuseStreak = data.adRefuseStreak || {};
+    if (data.adRefuseStreak[slot]) {
+      data.adRefuseStreak[slot] = 0;
+      save();
+    }
+  }
+
+  function getAdRefusalStreak(slot) {
+    return (data.adRefuseStreak && data.adRefuseStreak[slot]) || 0;
+  }
+
+  function canUseDailyAd(key) {
+    ensureDailyReset();
+    return !((data.adDailyUsage && data.adDailyUsage[key]) >= 1);
+  }
+
+  function markDailyAdUsed(key) {
+    ensureDailyReset();
+    data.adDailyUsage = data.adDailyUsage || { date: formatDateKey(), checkinDouble: 0, challengeAd: 0 };
+    data.adDailyUsage[key] = (data.adDailyUsage[key] || 0) + 1;
+    save();
+    return data.adDailyUsage[key];
+  }
+
+  function isGuideSeen(key) {
+    return !!(data.guidesSeen && data.guidesSeen[key]);
+  }
+
+  function markGuideSeen(key) {
+    data.guidesSeen = data.guidesSeen || { l2Zone: false, l3Reverse: false, highSusp: false };
+    data.guidesSeen[key] = true;
+    save();
   }
 
   function getGearState() {
@@ -3164,6 +3817,13 @@ function createStorage(wxApi) {
     unlockSlackCodex: unlockSlackCodex,
     getSlackCodexState: getSlackCodexState,
     incrementTotalNpcChats: incrementTotalNpcChats,
+    recordAdRefusal: recordAdRefusal,
+    resetAdRefusal: resetAdRefusal,
+    getAdRefusalStreak: getAdRefusalStreak,
+    canUseDailyAd: canUseDailyAd,
+    markDailyAdUsed: markDailyAdUsed,
+    isGuideSeen: isGuideSeen,
+    markGuideSeen: markGuideSeen,
     getGearState: getGearState,
     buyGearUpgrade: buyGearUpgrade,
     getConsumablesState: getConsumablesState,
@@ -3198,7 +3858,7 @@ function createStorage(wxApi) {
   };
 }
 
-module.exports = { createStorage, STORAGE_KEY, formatDateKey };
+module.exports = { createStorage, STORAGE_KEY, SCHEMA_VERSION, formatDateKey };
 
   },
   './src/engine.js': function (module, exports, require) {
@@ -3399,6 +4059,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     walkSwitchCount: 0,
     dailyTab: 'tasks',
     wardrobeTab: 'skins',
+    wardrobePreviewPose: 'slack',
     l1WelcomeTeaDropped: false,
     l1CameoTriggered: false,
     l1Cameo: null,
@@ -3414,7 +4075,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     universalEggTimer: 5.5,
     clockText: '09:00',
     bossAwayRounds: 0,
-    npcBond: { npc_colleague: 0, npc_intern: 0, npc_pantry_gossip: 0, npc_hr_sister: 0, npc_rest_cat: 0 },
+    npcBond: { npc_colleague: 0, npc_intern: 0, npc_pantry_gossip: 0, npc_hr_sister: 0, npc_rest_cat: 0, npc_train_steward: 0, npc_print_tech: 0, npc_canteen_auntie: 0, npc_delivery_bro: 0, npc_camp_coach: 0, npc_live_host: 0, npc_wfh_dog: 0, npc_gala_mc: 0 },
     npcChatUsed: {},
     chatSpeedBoostLeft: 0,
     chatSpeedBoostMult: 1.0,
@@ -3428,10 +4089,23 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     lunchEggTimer: 0,
     lunchAfternoonBonus: 0,
     lunchChoices: [
-      { id: 'lunch_leg', ico: '🍗', title: '去食堂加鸡腿', desc: '班味清零 + 恢复 1 颗心 + 下午收益 +20%' },
-      { id: 'lunch_tea', ico: '🧋', title: '约小姐姐拼奶茶', desc: '触发午休专属聊天 + 默契度+1 + 获挡枪盾' },
-      { id: 'lunch_nap', ico: '😴', title: '撸猫午睡充大招', desc: '大招能量直满 100% + 午休补贴 +¥40' }
+      { id: 'lunch_leg', ico: '🍗', title: '去食堂加鸡腿', desc: '恢复 1 颗心 + 班味清零 + 下午收益 +12%' },
+      { id: 'lunch_tea', ico: '🧋', title: '约同事拼奶茶', desc: '触发午休聊天 + 默契+1 + 获得 1 次挡枪护盾' },
+      { id: 'lunch_nap', ico: '😴', title: '撸猫午睡充大招', desc: '大招能量直满 100% + 午休补贴 +¥25' }
     ],
+    overflowPointsEarned: 0,
+    overflowTipShown: false,
+    failedByStarGate: false,
+    l1IntroOverlay: null,
+    l1FirstWarnSlowMoLeft: 0,
+    l1FirstWarnDone: false,
+    l2RestTipShown: false,
+    l3ReverseTipShown: false,
+    highSuspTipShown: false,
+    comboSaveUsed: false,
+    pendingComboSave: null,
+    preRunBuffReturnPhase: 'MENU',
+    justActivatedTrialSkin: null,
 
     // 界面与弹窗锁
     gearTab: 'upgrades',
@@ -3627,6 +4301,19 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     lastVersionTapAt: 0
   };
 
+  function syncSkinFromStorage() {
+    if (typeof storage.getSkinsState === 'function') {
+      const list = storage.getSkinsState();
+      const eq = list.find(function (s) { return s.equipped; });
+      state.activeSkinId = eq ? eq.id : 'default';
+    } else {
+      const save = storage.get();
+      state.activeSkinId = (save.skins && save.skins.equipped) || 'default';
+    }
+    return state.activeSkinId;
+  }
+  syncSkinFromStorage();
+
   function hasRogue(id) { return state.rogueIds.indexOf(id) !== -1; }
   function hasLightRogue(id) { return state.lightRogueIds.indexOf(id) !== -1; }
   function hasGossip(id) { return state.gossipIds.indexOf(id) !== -1; }
@@ -3691,41 +4378,41 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.eggClaimCount = (state.eggClaimCount || 0) + 1;
     if (egg.kind === 'print_jam') {
       state.legalCoverLeft = 4.0;
-      state.salary += 40;
+      addRunSalary(16);
       addUltEnergy(15);
-      addTip('🖨️ 假装修复印机 +¥40 (4s免检)', '#4dff9e', 0.34, { lane: 'left' });
+      addTip('🖨️ 假装修复印机 +¥16 (4s免检)', '#4dff9e', 0.34, { lane: 'left' });
     } else if (egg.kind === 'canteen_leg') {
       state.banwei = 0;
       state.fullBellyLeft = 6.0;
       addUltEnergy(15);
-      addTip('🍗 抢到大鸡腿！班味清零 ×2.5', '#fbbf24', 0.34, { lane: 'left' });
+      addTip('🍗 抢到大鸡腿！班味清零 ×1.8', '#fbbf24', 0.34, { lane: 'left' });
     } else if (egg.kind === 'danmu_good') {
-      state.salary += 50;
+      addRunSalary(16);
       addUltEnergy(15);
-      addTip('✨ 神评打赏 +¥50！', '#e879f9', 0.34, { lane: 'right' });
+      addTip('✨ 神评打赏 +¥16！', '#e879f9', 0.34, { lane: 'right' });
     } else if (egg.kind === 'gym_ball') {
       state.legalCoverLeft = 3.0;
-      state.salary += 35;
+      addRunSalary(14);
       addUltEnergy(15);
-      addTip('🏓 接住金乒乓！3秒免检 +¥35', '#38bdf8', 0.34, { lane: 'left' });
+      addTip('🏓 接住金乒乓！3秒免检 +¥14', '#38bdf8', 0.34, { lane: 'left' });
     } else if (egg.kind === 'dept_redpacket') {
-      state.salary += 55;
+      addRunSalary(16);
       addUltEnergy(12);
-      addTip('🧧 部门抢红包 +¥55！', '#fde047', 0.34, { lane: 'left' });
+      addTip('🧧 部门福利 +¥16！', '#fde047', 0.34, { lane: 'left' });
     } else if (egg.kind === 'iced_milktea') {
       state.banwei = 0;
-      state.salary += 25;
+      addRunSalary(12);
       addUltEnergy(12);
-      addTip('🧋 突袭冰奶茶！班味清零 +¥25', '#38bdf8', 0.34, { lane: 'right' });
+      addTip('🧋 突袭冰奶茶！班味清零 +¥12', '#38bdf8', 0.34, { lane: 'right' });
     } else if (egg.kind === 'koi_fish') {
       addUltEnergy(30);
-      state.salary += 30;
-      addTip('🐟 咸鱼锦鲤！大招 +30% +¥30', '#fbbf24', 0.34, { lane: 'left' });
+      addRunSalary(12);
+      addTip('🐟 咸鱼锦鲤！大招 +30% +¥12', '#fbbf24', 0.34, { lane: 'left' });
     } else if (egg.kind === 'mystery_box') {
       const r = Math.random();
       if (r < 0.4) {
-        state.salary += 70;
-        addTip('📦 快递盲盒：老板报销 +¥70！', '#fde047', 0.34, { lane: 'left' });
+        addRunSalary(16);
+        addTip('📦 快递盲盒：部门报销 +¥16！', '#fde047', 0.34, { lane: 'left' });
       } else if (r < 0.75) {
         state.suspicion = Math.max(0, state.suspicion - 30);
         addUltEnergy(20);
@@ -3735,38 +4422,38 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         addTip('📦 快递盲盒：获 1 次临时挡枪盾！', '#38bdf8', 0.34, { lane: 'left' });
       }
     } else if (egg.kind === 'colleague_coffee') {
-      state.salary += 40;
+      addRunSalary(14);
       state.banwei = Math.max(0, state.banwei - 20);
       addUltEnergy(15);
-      addTip('☕ 同事冰美式 +¥40 班味-20%', '#f472b6', 0.34, { lane: 'right' });
+      addTip('☕ 同事冰美式 +¥14 班味-20%', '#f472b6', 0.34, { lane: 'right' });
     } else if (egg.kind === 'gossip_packet') {
-      state.salary += 45;
+      addRunSalary(14);
       state.predictCharges = Math.max(state.predictCharges, 1);
       addUltEnergy(15);
-      addTip('🧧 八卦红包 +¥45 看穿老板 1 次', '#fbbf24', 0.34, { lane: 'right' });
+      addTip('🧧 茶水间福利 +¥14 看穿老板 1 次', '#fbbf24', 0.34, { lane: 'right' });
     } else if (egg.kind === 'cat_paw') {
-      state.pocketCash += 50;
+      state.pocketCash += 16;
       state.banwei = Math.max(0, state.banwei - 25);
       addUltEnergy(15);
-      addTip('🐾 橘猫幸运爪！暂存袋 +¥50', '#38bdf8', 0.34, { lane: 'right' });
+      addTip('🐾 橘猫幸运爪！暂存袋 +¥16', '#38bdf8', 0.34, { lane: 'right' });
     } else if (egg.kind === 'lunch_leg') {
-      state.salary += 25;
+      addRunSalary(14);
       state.banwei = Math.max(0, state.banwei - 25);
-      addTip('🍗 午休加鸡腿 +¥25 班味-25%', '#fbbf24', 0.34, { lane: 'left' });
+      addTip('🍗 午休加鸡腿 +¥14 班味-25%', '#fbbf24', 0.34, { lane: 'left' });
     } else if (egg.kind === 'lunch_tea') {
-      state.salary += 20;
+      addRunSalary(12);
       addUltEnergy(15);
-      addTip('🧋 免费冰奶茶 +¥20 大招+15%', '#f472b6', 0.34, { lane: 'right' });
+      addTip('🧋 免费冰奶茶 +¥12 大招+15%', '#f472b6', 0.34, { lane: 'right' });
     } else if (egg.kind === 'lunch_packet') {
-      state.salary += 30;
+      addRunSalary(16);
       state.banwei = Math.max(0, state.banwei - 10);
       addUltEnergy(10);
-      addTip('🧧 午休饭补 +¥30 大招+10%', '#fde047', 0.34, { lane: 'left' });
+      addTip('🧧 午休饭补 +¥16 大招+10%', '#fde047', 0.34, { lane: 'left' });
     } else if (egg.kind === 'l1_welcome_tea') {
-      state.salary += 25;
+      addRunSalary(16);
       state.banwei = Math.max(0, state.banwei - 20);
       addUltEnergy(15);
-      addTip('🧋 入职冰奶茶 +¥25 班味-20%', '#ec4899', 0.34, { lane: 'center' });
+      addTip('🧋 入职冰奶茶 +¥16 班味-20%', '#ec4899', 0.34, { lane: 'center' });
     }
     if (audio) audio.play('coin', { playbackRate: 1.3, volume: 0.85 });
     vibrate('light');
@@ -3781,13 +4468,13 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       state.clapActive = false;
       state.clapCount = 0;
       state.clapLeft = 0;
-      state.salary += 45;
+      state.salary += 25;
       state.bossState = 'BACK';
       state.bossTimer = 3.0;
       state.bossWarnProgress = 0;
       state.bossShadowProximity = 0;
       addUltEnergy(18);
-      showBanner('👏 鼓掌太热烈！老板满意发红包 +¥45！', '#10b981', 3.0);
+      showBanner('👏 鼓掌太热烈！老板满意发福利 +¥25！', '#10b981', 3.0);
       setBossSpeech('很有精神！继续团建吧~', 2.0);
     }
     return true;
@@ -3795,12 +4482,40 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
 
   const voiceLastAt = { boss: -99, player: -99, npc: -99 };
 
-  function playRoleVoice(voiceName, bucket, minGapSec) {
+  function addRunSalary(delta) {
+    const d = Math.max(0, Number(delta) || 0);
+    if (d <= 0) return 0;
+    if (state.endlessMode) {
+      state.salary += d;
+      return d;
+    }
+    const lv = LEVELS[state.levelIdx];
+    const cap = Math.floor(lv.target * (CONFIG.maxRunCashMult || 1.8));
+    if (state.salary >= cap) {
+      state.overflowPointsEarned = (state.overflowPointsEarned || 0) + d;
+      return 0;
+    }
+    const room = cap - state.salary;
+    if (d <= room) {
+      state.salary += d;
+      return d;
+    }
+    state.salary = cap;
+    state.overflowPointsEarned = (state.overflowPointsEarned || 0) + (d - room);
+    if (!state.overflowTipShown) {
+      state.overflowTipShown = true;
+      addTip('✨ 现金达 1.8× 上限，溢出 1:1 转积分！', '#38bdf8', 0.28, { lane: 'right' });
+    }
+    return room;
+  }
+
+  function playRoleVoice(voiceName, bucket, minGapSec, extraOpts) {
     if (!audio || typeof audio.playVoice !== 'function' || !voiceName) return false;
     const key = bucket || 'npc';
     const gap = typeof minGapSec === 'number' ? minGapSec : 5.0;
-    if ((state.totalTime - (voiceLastAt[key] || -99)) < gap) return false;
-    if (audio.playVoice(voiceName)) {
+    const force = !!(extraOpts && extraOpts.force);
+    if (!force && (state.totalTime - (voiceLastAt[key] || -99)) < gap) return false;
+    if (audio.playVoice(voiceName, extraOpts)) {
       voiceLastAt[key] = state.totalTime;
       return true;
     }
@@ -3808,11 +4523,20 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
   }
 
   function getNpcVoiceName(npcId) {
+    if (NPC_PROFILES[npcId] && NPC_PROFILES[npcId].voiceKey) return NPC_PROFILES[npcId].voiceKey;
     if (npcId === 'npc_colleague') return 'voice_npc_colleague';
     if (npcId === 'npc_pantry_gossip') return 'voice_npc_gossip';
     if (npcId === 'npc_intern') return 'voice_npc_intern';
     if (npcId === 'npc_hr_sister') return 'voice_npc_hr_sister';
     if (npcId === 'npc_rest_cat') return 'voice_npc_cat';
+    if (npcId === 'npc_train_steward') return 'voice_npc_train';
+    if (npcId === 'npc_canteen_auntie') return 'voice_npc_canteen';
+    if (npcId === 'npc_delivery_bro') return 'voice_npc_delivery';
+    if (npcId === 'npc_camp_coach') return 'voice_npc_camp';
+    if (npcId === 'npc_live_host') return 'voice_npc_live';
+    if (npcId === 'npc_print_tech') return 'voice_npc_print';
+    if (npcId === 'npc_wfh_dog') return 'voice_npc_dog';
+    if (npcId === 'npc_gala_mc') return 'voice_npc_gala';
     return 'voice_npc_colleague';
   }
 
@@ -3820,6 +4544,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (bossKey === 'lin') return 'voice_boss_lin_warn';
     if (bossKey === 'hr') return 'voice_boss_hr_warn';
     if (bossKey === 'laozhou') return 'voice_boss_laozhou_warn';
+    if (bossKey === 'chairman') return 'voice_boss_chairman_warn';
+    if (bossKey === 'director') return 'voice_boss_director_warn';
     return 'voice_boss_laowu_warn';
   }
 
@@ -3827,6 +4553,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (bossKey === 'lin') return 'voice_boss_lin_caught';
     if (bossKey === 'hr') return 'voice_boss_hr_caught';
     if (bossKey === 'laozhou') return 'voice_boss_laozhou_caught';
+    if (bossKey === 'chairman') return 'voice_boss_chairman_caught';
+    if (bossKey === 'director') return 'voice_boss_director_caught';
     return 'voice_boss_laowu_caught';
   }
 
@@ -4063,8 +4791,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
             && !state.bossClutchTriggeredThisWarn
           ) {
             state.bossClutchTriggeredThisWarn = true;
-            const bonus = (CONFIG.clutchBonusCash || 35) * (state.clutchDoubleLeft > 0 ? 2 : 1);
-            state.salary += bonus;
+            const bonus = Math.round(((CONFIG.clutchBonusCash || 35) * 0.65) * (state.clutchDoubleLeft > 0 ? 2 : 1));
+            addRunSalary(bonus);
             state.clutchBonusMult = Math.min(
               CONFIG.clutchMultMax || 2.5,
               (state.clutchBonusMult || 0) + (CONFIG.clutchMultStep || 0.5)
@@ -4083,8 +4811,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
               state.clutchStreak = 0;
               state.emperorShowtimeLeft = CONFIG.emperorShowtimeSec || 5.0;
               if (audio) audio.play('clutchShowtime', { volume: 0.9 });
-              showBanner('👑 影帝时刻！3连极限装忙 · 工资 ×2 (' + Math.ceil(state.emperorShowtimeLeft) + 's)', '#d97706', 4.5);
-              addTip('👑 影帝时刻 ×2！', '#fde047', 0.25, { lane: 'center' });
+              showBanner('👑 影帝时刻！3连极限装忙 · 工资 ×1.5 (' + Math.ceil(state.emperorShowtimeLeft) + 's)', '#d97706', 4.5);
+              addTip('👑 影帝时刻 ×1.5！', '#fde047', 0.25, { lane: 'center' });
               tryUnlockCodex('triple_emperor');
             }
           } else if (state.lunchBreakLeft > 0) {
@@ -4167,10 +4895,10 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
   function bankPocketCash(reason) {
     if (state.pocketCash < 1) return;
     const amt = Math.floor(state.pocketCash);
-    state.salary += amt;
+    const added = addRunSalary(amt);
     state.extractedTotal += amt;
     state.pocketCash = 0;
-    addTip((reason || '安全存回工位') + ' +¥' + amt, '#4dff9e');
+    addTip((reason || '安全存回工位') + ' +¥' + Math.floor(added || amt), '#4dff9e');
     vibrate('light');
     if (typeof storage.updateDailyProgress === 'function') {
       storage.updateDailyProgress({ coverOrExtract: 1 });
@@ -4548,7 +5276,41 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       return;
     }
 
-    // 4. 正式扣减次数并触发 0.6s 定格特写
+    // 3.5 连击保护（非第 1 关、进入贪心 ×2/×3 且已玩满 3 局，弹自愿保倍率小窗）
+    const totalRuns = (storage.get().analytics && storage.get().analytics.runEndCount) || 0;
+    if (
+      !lv.isTutorial
+      && !state.comboSaveUsed
+      && state.comboTier >= 2
+      && totalRuns >= 3
+      && ad
+      && typeof ad.canShowInRunAd === 'function'
+      && ad.canShowInRunAd('REWARD_COMBO')
+      && (typeof ad.shouldOfferSlot !== 'function' || ad.shouldOfferSlot('REWARD_COMBO'))
+    ) {
+      state.comboSaveUsed = true;
+      state.pendingComboSave = {
+        tier: state.comboTier,
+        streak: state.slackStreak,
+        clutchMult: state.clutchBonusMult,
+        reason: reason
+      };
+      state.rawPressing = false;
+      syncSlacking();
+      state.popupLockTimer = CONFIG.popupLockSec || 0.7;
+      state.modalGuardRemain = state.popupLockTimer;
+      state.phase = 'COMBO_SAVE_PROMPT';
+      if (audio) audio.play('comboBreakAlert', { volume: 0.88 });
+      vibrate('medium');
+      return;
+    }
+
+    finalizeCatchPenalty(lv, reason);
+  }
+
+  function finalizeCatchPenalty(lv, reason) {
+    const bossProf = BOSS_PROFILES[lv.bossKey] || { name: lv.bossName, angryKey: 'boss_angry', catchFine: 0 };
+    // 4. 正式扣减次数并触发 1.6s 定格特写
     state.caughtCount += 1;
     state.catchCooldown = CONFIG.catchCooldown;
     state.cryingLeft = 1.8;
@@ -4577,8 +5339,12 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
 
     const sceneQuotes = CATCH_QUOTES_BY_SCENE[getCurrentBgKey()] || CATCH_QUOTES;
     const quote = pickFrom(sceneQuotes);
+    const runsDone = (storage.get().analytics && storage.get().analytics.runEndCount) || 0;
     const isCrisis = state.caughtCount === (CONFIG.maxCaughtStrikes - 1) || (state.finalSprintActive && state.caughtCount < CONFIG.maxCaughtStrikes);
+    const allowOfferRevive = !ad || typeof ad.shouldOfferSlot !== 'function' || ad.shouldOfferSlot('REWARD_REVIVE');
     const canRevive = !state.reviveUsed
+      && runsDone >= 3
+      && allowOfferRevive
       && (!ad || ad.canShowInRunAd('REWARD_REVIVE'))
       && (state.caughtCount >= CONFIG.maxCaughtStrikes || (isCrisis && !state.emergencyReviveOffered));
     const isEmergencyRevive = canRevive && state.caughtCount < CONFIG.maxCaughtStrikes;
@@ -4724,7 +5490,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.universalEggTimer = randRange(5.5, 7.5);
     state.clockText = '09:00';
     state.bossAwayRounds = 0;
-    state.npcBond = { npc_colleague: 0, npc_intern: 0, npc_pantry_gossip: 0, npc_hr_sister: 0, npc_rest_cat: 0 };
+    state.npcBond = { npc_colleague: 0, npc_intern: 0, npc_pantry_gossip: 0, npc_hr_sister: 0, npc_rest_cat: 0, npc_train_steward: 0, npc_print_tech: 0, npc_canteen_auntie: 0, npc_delivery_bro: 0, npc_camp_coach: 0, npc_live_host: 0, npc_wfh_dog: 0, npc_gala_mc: 0 };
     state.npcChatUsed = {};
     state.chatSpeedBoostLeft = 0;
     state.chatSpeedBoostMult = 1.0;
@@ -4868,13 +5634,24 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.pendingOpeningBuff = null;
     state.openingShieldCharges = state.activeOpeningBuff === 'cover_shield' ? 1 : 0;
 
+    state.overflowPointsEarned = 0;
+    state.overflowTipShown = false;
+    state.failedByStarGate = false;
+    state.comboSaveUsed = false;
+    state.pendingComboSave = null;
+    state.justActivatedTrialSkin = null;
+    state.l1FirstWarnSlowMoLeft = 0;
+    state.l1FirstWarnDone = false;
+    state.l2RestTipShown = false;
+    state.l3ReverseTipShown = false;
+    state.highSuspTipShown = false;
+    state.l1IntroOverlay = (!state.endlessMode && !state.dailyChallengeActive && lv.id === 1)
+      ? { remain: 2.8, total: 2.8, text: '按住屏幕 = 摸鱼赚钱，老板回头前松手 = 装忙' }
+      : null;
+
     // 同步当前皮肤（含单局试用）
     const save = storage.get();
-    if (save.skins && save.skins.trialSkinId && (save.skins.trialRunsLeft || 0) > 0) {
-      state.activeSkinId = save.skins.trialSkinId;
-    } else {
-      state.activeSkinId = (save.skins && save.skins.equipped) || 'default';
-    }
+    syncSkinFromStorage();
 
     state.rawPressing = false;
     state.isSlacking = false;
@@ -4892,6 +5669,19 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
 
     showBanner('第' + lv.id + '关：' + lv.name + (state.activeOpeningBuff ? '（已启用开局增益）' : ''), lv.theme.accent, 3.2);
     setPlayerSpeech(PLAYER_SPEECH.sceneEnter[lv.mainBg] || '开工大吉，找机会摸鱼！', 2.2);
+
+    if (state.activeOpeningBuff === 'trial_bluescreen') {
+      state.ultEnergy = 100;
+      state.ultReadyNotified = true;
+    }
+
+    if (lv.id === 1 && !state.endlessMode && !state.dailyChallengeActive) {
+      playRoleVoice('voice_l1_tutorial_start', 'player', 0.5, { force: true });
+    } else if (lv.id === 2 && !state.endlessMode && !state.dailyChallengeActive && typeof storage.isGuideSeen === 'function' && !storage.isGuideSeen('l2Zone')) {
+      state.popupLockTimer = 0.35;
+      state.modalGuardRemain = 0.35;
+      state.phase = 'ZONE_TUTORIAL';
+    }
   }
 
   function startEndless() {
@@ -4939,21 +5729,34 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.centerCue = null;
     syncSlacking();
 
-    const starTargets = lv.starTargets || [Math.floor(lv.target * 0.65), lv.target, Math.floor(lv.target * 1.4)];
+    const starTargets = lv.starTargets || [Math.round(lv.target * 0.7), lv.target, Math.round(lv.target * 1.3)];
+    let finalWon = !!won;
     let stars = 0;
-    if (won) {
-      stars = 1;
-      state.targetMet = state.salary >= lv.target;
-      if (state.salary >= starTargets[1]) stars = 2;
-      if (state.salary >= starTargets[2]) stars = 3;
+    state.failedByStarGate = false;
+    if (finalWon) {
+      if (state.endlessMode) {
+        stars = state.salary >= starTargets[2] ? 3 : (state.salary >= starTargets[1] ? 2 : 1);
+        state.targetMet = state.salary >= lv.target;
+      } else if (state.salary < starTargets[0]) {
+        finalWon = false;
+        stars = 0;
+        state.targetMet = false;
+        state.failedByStarGate = true;
+      } else {
+        stars = 1;
+        state.targetMet = state.salary >= starTargets[1];
+        if (state.salary >= starTargets[1]) stars = 2;
+        if (state.salary >= starTargets[2]) stars = 3;
+      }
     } else {
       state.targetMet = false;
     }
+    state.won = finalWon;
     state.stars = stars;
     state.baseSalaryBeforeDouble = Math.floor(state.salary);
     state.lastRunCoinsEarned = state.baseSalaryBeforeDouble;
-    state.pointsEarned = Math.max(8, Math.floor(state.salary / 22) + (won ? 25 : 6));
-    state.titleInfo = computeTitle(won, state.zoneTimes, state.salary, lv.target);
+    state.pointsEarned = Math.max(8, Math.floor(state.salary / 22) + (finalWon ? 25 : 6)) + Math.floor(state.overflowPointsEarned || 0);
+    state.titleInfo = computeTitle(finalWon, state.zoneTimes, state.salary, lv.target);
     state.playerName = storage.get().lastName || '吗喽本喽';
     storage.saveScore(state.playerName, state.salary, state.titleInfo.title);
     state.scoreSaved = true;
@@ -4965,7 +5768,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         unlockedNow.push(id);
       }
     }
-    if (won) {
+    if (finalWon) {
       if (lv.id === 1) grantTitle('monday_zen');
       if (lv.id === 5) grantTitle('ppt_survivor');
       if (lv.id === 6) grantTitle('overtime_king');
@@ -4975,15 +5778,15 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     } else {
       grantTitle('crawl_out');
     }
-    if (won && lv.id === 1 && !state.endlessMode && !state.dailyChallengeActive && typeof storage.claimL1FirstClearGift === 'function') {
+    if (finalWon && lv.id === 1 && !state.endlessMode && !state.dailyChallengeActive && typeof storage.claimL1FirstClearGift === 'function') {
       if (storage.claimL1FirstClearGift()) {
         state.l1FirstClearGiftJustGranted = true;
         if (audio) audio.play('checkinReward', { volume: 0.9 });
-        playRoleVoice('voice_l1_first_clear', 'player', 0.5);
+        playRoleVoice('voice_l1_first_clear', 'player', 0.5, { force: true });
         triggerRewardBurst();
       }
     }
-    if (won && state.dailyChallengeActive && typeof storage.recordChallengeClear === 'function') {
+    if (finalWon && state.dailyChallengeActive && typeof storage.recordChallengeClear === 'function') {
       const chRes = storage.recordChallengeClear();
       if (chRes && chRes.granted) {
         state.challengeRewardJustGranted = chRes.coins || 400;
@@ -5005,7 +5808,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         storage.recordEndless(state.endlessWave, state.salary);
       }
     } else {
-      storage.recordLevel(lv.id, stars, won);
+      storage.recordLevel(lv.id, stars, finalWon);
       if (typeof storage.recordSalary === 'function') {
         storage.recordSalary(state.salary, state.titleInfo.title);
       }
@@ -5013,7 +5816,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (typeof storage.updateDailyProgress === 'function') {
       storage.updateDailyProgress({
         salaryDelta: state.salary,
-        zeroCatchWin: won && state.caughtCount === 0
+        zeroCatchWin: finalWon && state.caughtCount === 0
       });
     }
     if (typeof storage.consumeSkinTrial === 'function') {
@@ -5024,17 +5827,17 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         levelId: lv.id,
         durationSec: state.elapsed,
         caughtCount: state.caughtCount,
-        won: !!won,
+        won: !!finalWon,
         salary: Math.floor(state.salary)
       });
     }
 
     syncTasksFromStorage();
-    if (won && audio) audio.play('win', { volume: 0.85 });
-    vibrate(won ? 'medium' : 'heavy');
+    if (finalWon && audio) audio.play('win', { volume: 0.85 });
+    vibrate(finalWon ? 'medium' : 'heavy');
 
     // 首次通关结算弹出轻量自定义命名框（免微信授权，过审友好）
-    if (won && typeof storage.hasCustomizedName === 'function' && !storage.hasCustomizedName()) {
+    if (finalWon && typeof storage.hasCustomizedName === 'function' && !storage.hasCustomizedName()) {
       state.nameDraft = pickFrom(QUICK_NAMES);
       refreshNamePresets();
       state.nameErrorTip = '';
@@ -5070,13 +5873,17 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       return Promise.resolve({ ok: true, rewarded: true });
     }
     return ad.showReviveAd({
-      title: '看激励视频急救：回满 3 颗心 + 护盾',
-      onReward: applyRevive
+      title: '看视频急救：回满 3 颗心 + 护盾',
+      onReward: applyRevive,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
     });
   }
 
   function declineRevive() {
     if (state.phase !== 'REVIVE_PROMPT' || state.popupLockTimer > 0 || state.modalGuardRemain > 0) return;
+    if (ad && typeof ad.recordSlotRefusal === 'function') ad.recordSlotRefusal('REWARD_REVIVE');
     if (state.reviveIsEmergency && state.caughtCount < CONFIG.maxCaughtStrikes) {
       state.reviveIsEmergency = false;
       state.phase = 'PLAYING';
@@ -5092,6 +5899,84 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     finishRun(false);
   }
 
+  function acceptComboSaveAd() {
+    if (state.phase !== 'COMBO_SAVE_PROMPT' || !state.pendingComboSave || state.popupLockTimer > 0 || state.modalGuardRemain > 0) {
+      return Promise.resolve({ ok: false });
+    }
+    const saved = state.pendingComboSave;
+    function applyComboSave() {
+      state.pendingComboSave = null;
+      state.comboTier = saved.tier || 2;
+      state.slackStreak = saved.streak || 4.5;
+      state.clutchBonusMult = saved.clutchMult || 0;
+      state.streakDoubleActive = state.comboTier >= 2;
+      state.suspicion = 0;
+      state.catchCooldown = 2.8;
+      state.bossState = 'BACK';
+      state.bossTimer = 2.8;
+      state.bossWarnProgress = 0;
+      state.bossShadowProximity = 0;
+      state.bossStareHandled = false;
+      state.phase = 'PLAYING';
+      if (audio) audio.play('adRewardFanfare', { volume: 0.9 });
+      showBanner('🔥 连击保护生效！保住 ×' + state.comboTier + ' 贪心倍率 + 免扣薪！', '#d97706', 3.4);
+      addTip('🔥 倍率已保住 ×' + state.comboTier, '#fde047', 0.28, { lane: 'left' });
+      vibrate('medium');
+    }
+    if (!ad || typeof ad.showComboSaveAd !== 'function') {
+      applyComboSave();
+      return Promise.resolve({ ok: true, rewarded: true });
+    }
+    return ad.showComboSaveAd({
+      title: '看视频保住 ×' + (saved.tier || 2) + ' 倍率 + 免扣薪',
+      onReward: applyComboSave,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
+    });
+  }
+
+  function declineComboSave() {
+    if (state.phase !== 'COMBO_SAVE_PROMPT' || !state.pendingComboSave || state.popupLockTimer > 0 || state.modalGuardRemain > 0) return false;
+    const saved = state.pendingComboSave;
+    state.pendingComboSave = null;
+    if (ad && typeof ad.recordSlotRefusal === 'function') ad.recordSlotRefusal('REWARD_COMBO');
+    finalizeCatchPenalty(LEVELS[state.levelIdx], saved.reason);
+    return true;
+  }
+
+  function dismissZoneTutorial() {
+    if (state.phase !== 'ZONE_TUTORIAL' || state.popupLockTimer > 0) return false;
+    if (typeof storage.markGuideSeen === 'function') storage.markGuideSeen('l2Zone');
+    state.phase = 'PLAYING';
+    return true;
+  }
+
+  function dismissL1Intro() {
+    if (state.l1IntroOverlay) {
+      state.l1IntroOverlay = null;
+      return true;
+    }
+    return false;
+  }
+
+  function openPreRunBuffOrStart(levelIdx) {
+    const idx = clamp(typeof levelIdx === 'number' ? levelIdx : state.levelIdx, 0, LEVELS.length - 1);
+    const totalRuns = (storage.get().analytics && storage.get().analytics.runEndCount) || 0;
+    const shouldOffer = (idx >= 1 || totalRuns >= 1)
+      && !state.pendingOpeningBuff
+      && (!ad || typeof ad.shouldOfferSlot !== 'function' || ad.shouldOfferSlot('REWARD_BUFF'));
+    if (shouldOffer) {
+      state.levelIdx = idx;
+      state.preRunBuffReturnPhase = 'PLAYING';
+      state.returnPhase = 'MENU';
+      state.phase = 'PRE_RUN_BUFF';
+      return true;
+    }
+    startLevel(idx);
+    return true;
+  }
+
   function claimPantryRedPacket() {
     if (state.phase !== 'PLAYING' || state.zone !== 2 || !state.pantryRedPacket || !state.pantryRedPacket.active) return false;
     state.pantryRedPacket = null;
@@ -5100,7 +5985,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     const bonus = CONFIG.pantryRedPacketBonus || 35;
     state.salary += bonus;
     if (audio) audio.play('coin', { playbackRate: 1.2, volume: 0.75 });
-    addTip('🧧 热乎八卦红包 +¥' + bonus, '#fde047', 0.26);
+    addTip('🧧 茶水间吃瓜福利 +¥' + bonus, '#fde047', 0.26);
     vibrate('light');
     return true;
   }
@@ -5241,7 +6126,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     }
 
     const fx = opt.fx || {};
-    if (fx.salary) state.salary += fx.salary;
+    const cashGain = (fx.salary || 0) + (fx.cash || 0);
+    if (cashGain) addRunSalary(cashGain);
     if (fx.pocket) state.pocketCash += fx.pocket;
     if (fx.banwei) state.banwei = clamp(state.banwei + fx.banwei, 0, 100);
     if (fx.suspicion) state.suspicion = clamp(state.suspicion + fx.suspicion, 0, 100);
@@ -5265,12 +6151,12 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (fx.legalCoverSec) state.legalCoverLeft = Math.max(state.legalCoverLeft, fx.legalCoverSec);
     if (fx.delayBossSec && state.bossState === 'BACK') state.bossTimer += fx.delayBossSec;
     if (fx.stunBossSec) state.bossStunLeft = Math.max(state.bossStunLeft, fx.stunBossSec);
-    if (fx.healHeart) {
+    if (fx.healHeart || fx.heal) {
       if (state.caughtCount > 0) {
         state.caughtCount -= 1;
         addTip('❤️ 恢复 1 颗心！', '#4dff9e', 0.30, { lane: 'left' });
       } else if (fx.fullHeartCash) {
-        state.salary += fx.fullHeartCash;
+        addRunSalary(fx.fullHeartCash);
         addTip('💰 满心折现 +¥' + fx.fullHeartCash, '#fde047', 0.30, { lane: 'left' });
       }
     }
@@ -5281,10 +6167,10 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (fx.bankHalfPocket && state.pocketCash >= 2) {
       const half = Math.floor(state.pocketCash * 0.5);
       state.pocketCash -= half;
-      state.salary += half;
+      addRunSalary(half);
       addTip('💼 暂存袋安全落袋 +¥' + half, '#4dff9e', 0.30, { lane: 'right' });
     }
-    if (fx.salary || fx.pocket || fx.fullHeartCash) {
+    if (cashGain || fx.pocket || fx.fullHeartCash) {
       if (audio) audio.play('coin', { volume: 0.7 });
     }
 
@@ -5337,12 +6223,12 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         state.caughtCount -= 1;
         addTip('🍗 鸡腿回血！恢复 1 颗心 + 班味清零', '#4dff9e', 0.34, { lane: 'left' });
       } else {
-        state.salary += 40;
-        addTip('🍗 满心加餐补贴 +¥40 + 班味清零', '#fde047', 0.34, { lane: 'left' });
+        addRunSalary(20);
+        addTip('🍗 满心加餐补贴 +¥20 + 班味清零', '#fde047', 0.34, { lane: 'left' });
       }
-      state.lunchAfternoonBonus = 0.20;
+      state.lunchAfternoonBonus = CONFIG.lunchAfternoonBonus || 0.12;
       tryUnlockCodex('lunch_leg');
-      showBanner('🍱 午休干饭模式开启！零抓包自由活动（下午收益+20%）！', '#d97706', 3.4);
+      showBanner('🍱 午休干饭模式开启！零抓包自由活动（下午收益+12%）！', '#d97706', 3.4);
       setPlayerSpeech(PLAYER_SPEECH.lunchStart, 2.4);
     } else if (idx === 1) {
       const partnerId = (lv.zoneNpcs && lv.zoneNpcs[1]) || 'npc_colleague';
@@ -5358,13 +6244,69 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     } else {
       state.ultEnergy = 100;
       state.ultReadyNotified = true;
-      state.salary += 40;
-      showBanner('😴 撸猫午睡充能！大招 100% + 午休补贴 +¥40！', '#0284c7', 3.4);
+      addRunSalary(25);
+      showBanner('😴 撸猫午睡充能！大招 100% + 午休补贴 +¥25！', '#0284c7', 3.4);
       setPlayerSpeech(PLAYER_SPEECH.lunchStart, 2.4);
     }
     if (audio) audio.play('coin', { playbackRate: 1.2, volume: 0.75 });
     vibrate('medium');
     return true;
+  }
+
+  function chooseLunchAllInAd() {
+    if (state.phase !== 'LUNCH_CHOICE' || state.popupLockTimer > 0) return Promise.resolve({ ok: false });
+    function applyLunchAll() {
+      const lv = LEVELS[state.levelIdx];
+      state.lunchBreakTotal = CONFIG.lunchBreakSec || 6.5;
+      state.lunchBreakLeft = state.lunchBreakTotal;
+      state.lunchMode = 'eat';
+      state.lunchEggTimer = 0.6;
+      state.bossZone = -1;
+      state.bossState = 'BACK';
+      state.bossWarnProgress = 0;
+      state.bossShadowProximity = 0;
+      state.vignetteAlpha = 0;
+      state.npcChatCooldown = 0;
+      state.activeEvent = null;
+      state.reverseBufferLeft = 0;
+      state.reverseLeft = 0;
+      state.reverseGraceLeft = 0;
+      state.eventSalaryMult = 1.0;
+      syncSlacking();
+      state.phase = 'PLAYING';
+
+      state.banwei = 0;
+      if (state.caughtCount > 0) state.caughtCount -= 1;
+      else addRunSalary(20);
+      state.lunchAfternoonBonus = CONFIG.lunchAfternoonBonus || 0.12;
+      const partnerId = (lv.zoneNpcs && lv.zoneNpcs[1]) || 'npc_colleague';
+      addNpcBond(partnerId, 1);
+      state.openingShieldCharges += 1;
+      state.ultEnergy = 100;
+      state.ultReadyNotified = true;
+      addRunSalary(25);
+      tryUnlockCodex('lunch_leg');
+      if (audio) {
+        audio.play('adRewardFanfare', { volume: 0.9 });
+        audio.play('lunchBell', { volume: 0.85 });
+      }
+      playRoleVoice('voice_lunch_all_in', 'player', 0.5, { force: true });
+      triggerRewardBurst();
+      showBanner('👑 午休我全都要！回心+挡枪盾+满大招+¥25！', '#d97706', 3.8);
+      setPlayerSpeech(PLAYER_SPEECH.lunchStart, 2.4);
+      vibrate('medium');
+    }
+    if (!ad || typeof ad.showLunchAllAd !== 'function') {
+      applyLunchAll();
+      return Promise.resolve({ ok: true, rewarded: true });
+    }
+    return ad.showLunchAllAd({
+      title: '三样午休我全都要（回心+盾+满大招+¥25）',
+      onReward: applyLunchAll,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
+    });
   }
 
   function startOffworkAnim() {
@@ -5436,23 +6378,37 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (state.phase !== 'RESULT' || state.doubleSalaryUsed) return Promise.resolve({ ok: false });
     function applyDouble() {
       state.doubleSalaryUsed = true;
-      const bonus = Math.floor(state.salary);
-      state.salary = bonus * 2;
-      state.lastRunCoinsEarned = Math.floor(state.salary);
       const lv = LEVELS[state.levelIdx];
-      const starTargets = lv.starTargets || [Math.floor(lv.target * 0.65), lv.target, Math.floor(lv.target * 1.4)];
-      let newStars = 0;
-      if (state.salary >= starTargets[2]) newStars = 3;
-      else if (state.salary >= starTargets[1]) newStars = 2;
-      else if (state.salary >= starTargets[0]) newStars = 1;
-      if (newStars >= 2) {
-        state.won = true;
-        state.targetMet = true;
+      const starTargets = lv.starTargets || [Math.round(lv.target * 0.7), lv.target, Math.round(lv.target * 1.3)];
+      const curSal = Math.floor(state.salary);
+      const isCloseFail = !state.won && state.failedByStarGate && (starTargets[0] - curSal <= Math.ceil(starTargets[0] * 0.15));
+      const isCaughtFail = !state.won && !state.failedByStarGate;
+      const canUpgradePass = state.won || isCloseFail;
+
+      let nextSal = curSal * 2;
+      if (isCloseFail) {
+        nextSal = Math.max(starTargets[0], curSal * 2);
       }
-      state.stars = Math.max(state.stars || 0, newStars);
-      if (state.won) {
-        storage.recordLevel(lv.id, state.stars, true);
+      const bonus = Math.max(0, nextSal - curSal);
+      state.salary = nextSal;
+      state.lastRunCoinsEarned = Math.floor(state.salary);
+
+      if (canUpgradePass) {
+        let newStars = 0;
+        if (state.salary >= starTargets[2]) newStars = 3;
+        else if (state.salary >= starTargets[1]) newStars = 2;
+        else if (state.salary >= starTargets[0]) newStars = 1;
+        if (newStars >= 1) {
+          state.won = true;
+          state.failedByStarGate = false;
+          state.targetMet = state.salary >= starTargets[1];
+        }
+        state.stars = Math.max(state.stars || 0, newStars);
+        if (state.won && !state.endlessMode) {
+          storage.recordLevel(lv.id, state.stars, true);
+        }
       }
+
       if (typeof storage.recordSalary === 'function') {
         storage.recordSalary(bonus, state.titleInfo ? state.titleInfo.title : '带薪摸鱼王');
       }
@@ -5462,7 +6418,17 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       storage.saveScore(state.playerName, state.salary, state.titleInfo ? state.titleInfo.title : '摸鱼达人');
       state.scoreSaved = true;
       syncTasksFromStorage();
-      addTip('💰 工资翻倍成功！¥' + Math.floor(state.salary), '#ffd166');
+      if (audio) audio.play('adRewardFanfare', { volume: 0.9 });
+      playRoleVoice('voice_ad_double_cheer', 'player', 0.5, { force: true });
+      triggerRewardBurst();
+      addTip(
+        isCaughtFail
+          ? ('💰 已保住并双倍入账 ¥' + Math.floor(state.salary) + ' 金币（未过关不升星）')
+          : (isCloseFail ? ('🎉 补齐过关成功！¥' + Math.floor(state.salary)) : ('💰 工资翻倍成功！¥' + Math.floor(state.salary))),
+        '#ffd166',
+        0.30,
+        { lane: 'center' }
+      );
       vibrate('medium');
     }
 
@@ -5471,8 +6437,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       return Promise.resolve({ ok: true, rewarded: true });
     }
     return ad.showDoubleSalaryAd({
-      title: '看激励视频本局工资翻倍',
-      onReward: applyDouble
+      title: '看激励视频本局工资翻倍 / 补齐过关',
+      onReward: applyDouble,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
     });
   }
 
@@ -5482,7 +6451,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     function applyBuff() {
       state.pendingOpeningBuff = buffId;
       const b = OPENING_BUFFS.find(function (x) { return x.id === buffId; });
+      if (audio) audio.play('adRewardFanfare', { volume: 0.85 });
       addTip('已装配开局增益：' + (b ? b.name : buffId), '#4dff9e');
+      if (state.phase === 'PRE_RUN_BUFF') {
+        startLevel(state.levelIdx);
+      }
     }
     if (!ad || typeof ad.showOpeningBuffAd !== 'function') {
       applyBuff();
@@ -5490,12 +6463,21 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     }
     return ad.showOpeningBuffAd(buffId, {
       title: '看激励视频领开局增益',
-      onReward: applyBuff
+      onReward: applyBuff,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
     });
   }
 
   function clearOpeningBuff() {
     state.pendingOpeningBuff = null;
+  }
+
+  function toggleWardrobePose() {
+    state.wardrobePreviewPose = state.wardrobePreviewPose === 'work' ? 'slack' : 'work';
+    if (audio) audio.play('bubble', { volume: 0.7 });
+    return true;
   }
 
   function requestSkinTrialAd(skinId) {
@@ -5506,7 +6488,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         storage.grantSkinTrial(skinId);
       }
       state.activeSkinId = skinId;
-      addTip('试用皮肤生效：' + skin.ico + skin.name + '（本局可用）', '#ffd166');
+      state.justActivatedTrialSkin = skin;
+      if (audio) audio.play('skinEquip', { volume: 0.9 });
+      if (skin.voiceKey) playRoleVoice(skin.voiceKey, 'player', 0.5, { force: true });
+      triggerRewardBurst();
+      addTip('✅ ' + skin.ico + skin.name + '试用已激活（已穿戴生效）', '#4dff9e', 0.30, { lane: 'center' });
     }
     if (!ad || typeof ad.showSkinTrialAd !== 'function') {
       applyTrial();
@@ -5514,13 +6500,21 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     }
     return ad.showSkinTrialAd(skinId, {
       title: '看激励视频试用限定皮肤 1 局',
-      onReward: applyTrial
+      onReward: applyTrial,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
     });
   }
 
   function equipSkin(skinId) {
     if (typeof storage.equipSkin === 'function' && storage.equipSkin(skinId)) {
       state.activeSkinId = skinId;
+      const skin = SKINS.find(function (s) { return s.id === skinId; });
+      if (audio) audio.play('skinEquip', { volume: 0.9 });
+      if (skin && skin.voiceKey) playRoleVoice(skin.voiceKey, 'player', 0.5, { force: true });
+      triggerRewardBurst();
+      if (skin) addTip('✨ 已换装：' + skin.ico + ' ' + skin.name, '#fde047', 0.30, { lane: 'center' });
       return true;
     }
     return false;
@@ -5641,6 +6635,63 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       addTip('🎁 签到成功：' + res.reward.label, '#fde047', 0.28);
     }
     return res;
+  }
+
+  function claimDailyCheckinDoubleAd() {
+    if (typeof storage.canUseDailyAd === 'function' && !storage.canUseDailyAd('checkinDouble')) {
+      addTip('今日签到双倍已使用过啦', '#94a3b8', 0.30);
+      return Promise.resolve({ ok: false });
+    }
+    const cs = typeof storage.getCheckinState === 'function' ? storage.getCheckinState() : null;
+    if (!cs || !cs.canClaim) return Promise.resolve({ ok: false });
+    function applyDoubleCheckin() {
+      const res = storage.claimCheckin();
+      if (res && res.ok) {
+        if (typeof storage.markDailyAdUsed === 'function') storage.markDailyAdUsed('checkinDouble');
+        if (res.reward && res.reward.type === 'coins' && typeof storage.addWalletCoins === 'function') {
+          storage.addWalletCoins(res.reward.amount || 0);
+        } else if (typeof storage.addWalletCoins === 'function') {
+          storage.addWalletCoins(200);
+        }
+        if (audio) audio.play('adRewardFanfare', { volume: 0.9 });
+        triggerRewardBurst();
+        addTip('🎁 双倍签到福利已入账！', '#fde047', 0.28);
+      }
+    }
+    if (!ad || typeof ad.showCheckinDoubleAd !== 'function') {
+      applyDoubleCheckin();
+      return Promise.resolve({ ok: true, rewarded: true });
+    }
+    return ad.showCheckinDoubleAd({
+      title: '看视频双倍领取今日签到福利',
+      onReward: applyDoubleCheckin,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
+    });
+  }
+
+  function retryChallengeAd() {
+    if (typeof storage.canUseDailyAd === 'function' && !storage.canUseDailyAd('challengeAd')) {
+      addTip('今日挑战激励次数已用完', '#94a3b8', 0.30);
+      return Promise.resolve({ ok: false });
+    }
+    function applyRetry() {
+      if (typeof storage.markDailyAdUsed === 'function') storage.markDailyAdUsed('challengeAd');
+      startDailyChallenge();
+      if (audio) audio.play('adRewardFanfare', { volume: 0.85 });
+    }
+    if (!ad || typeof ad.showChallengeAd !== 'function') {
+      applyRetry();
+      return Promise.resolve({ ok: true, rewarded: true });
+    }
+    return ad.showChallengeAd({
+      title: '看视频再战今日摸鱼挑战',
+      onReward: applyRetry,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
+    });
   }
 
   function startDailyChallenge() {
@@ -5968,7 +7019,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       if (state.centerCue.remain <= 0) state.centerCue = null;
     }
 
-    // 茶水间每 12 秒冒出热乎八卦红包
+    // 茶水间每 12 秒冒出茶水间福利
     if (state.zone === 2) {
       if (state.pantryRedPacket && state.pantryRedPacket.active) {
         state.pantryRedPacket.remainSec -= dt;
@@ -6007,12 +7058,12 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         const range = CONFIG.universalEggInterval || [5.5, 7.5];
         state.universalEggTimer = randRange(range[0], range[1]);
         if (state.zone >= 1 && Math.random() < 0.45) {
-          if (state.zone === 1) spawnSceneEgg('colleague_coffee', '☕', '同事冰美式 +¥40', '#db2777', 5.8, false);
-          else if (state.zone === 2) spawnSceneEgg('gossip_packet', '🧧', '热乎八卦红包 +¥45', '#d97706', 5.8, false);
-          else spawnSceneEgg('cat_paw', '🐾', '橘猫幸运爪 +¥50暂存', '#0284c7', 5.8, false);
+          if (state.zone === 1) spawnSceneEgg('colleague_coffee', '☕', '同事冰美式 +¥14', '#db2777', 5.8, false);
+          else if (state.zone === 2) spawnSceneEgg('gossip_packet', '🧧', '茶水间福利 +¥14', '#d97706', 5.8, false);
+          else spawnSceneEgg('cat_paw', '🐾', '橘猫幸运爪 +¥16暂存', '#0284c7', 5.8, false);
         } else {
           const uPool = [
-            { kind: 'dept_redpacket', ico: '🧧', label: '部门抢红包 +¥55', color: '#dc2626' },
+            { kind: 'dept_redpacket', ico: '🧧', label: '部门福利 +¥16', color: '#dc2626' },
             { kind: 'iced_milktea', ico: '🧋', label: '突袭冰奶茶 清班味', color: '#0284c7' },
             { kind: 'koi_fish', ico: '🐟', label: '咸鱼锦鲤 大招+30%', color: '#d97706' },
             { kind: 'mystery_box', ico: '📦', label: '神秘快递盲盒', color: '#7c3aed' }
@@ -6201,7 +7252,12 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       }
       if (state.reverseBufferLeft <= 0) {
         state.reverseLeft = CONFIG.reverseDuration;
-        state.reverseGraceLeft = 0.8;
+        state.reverseGraceLeft = lv.id >= 3 ? 1.0 : 0.8;
+        if (lv.id >= 3 && typeof storage.isGuideSeen === 'function' && !storage.isGuideSeen('l3Reverse')) {
+          storage.markGuideSeen('l3Reverse');
+          state.l3ReverseTipShown = true;
+          state.centerCue = { text: '松手赚钱 · 按住装忙！', color: '#c084fc', remain: 1.5, total: 1.5 };
+        }
         if (state.activeEvent) {
           state.activeEvent.inBuffer = false;
           state.activeEvent.bufferRemain = 0;
@@ -6288,6 +7344,10 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
             playRoleVoice(getNpcVoiceName(npcId), 'npc', 5.0);
           }
         }
+        if (state.zone === 3 && !state.l2RestTipShown) {
+          state.l2RestTipShown = true;
+          addTip('🛋️ 这里赚得快，但要回工位才落袋！', '#38bdf8', 0.30, { lane: 'right' });
+        }
         updateTasks();
       } else if (wm.stage === 'enter' && wm.elapsed >= wm.enterDur) {
         state.walkMove = null;
@@ -6308,6 +7368,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
 
     // ---------- 老板 4 状态 AI：BACK -> WARN -> FAKEOUT / STARE -> BACK ----------
     const highSusp = state.suspicion >= (CONFIG.highSuspicionThreshold || 70);
+    if (highSusp && lv.id >= 3 && !state.highSuspTipShown && typeof storage.isGuideSeen === 'function' && !storage.isGuideSeen('highSusp')) {
+      state.highSuspTipShown = true;
+      storage.markGuideSeen('highSusp');
+      addTip('⚠️ 怀疑太高会加速回头！松手装忙降怀疑', '#fca5a5', 0.26, { lane: 'left' });
+    }
     const moodSpdMult = state.bossMood === 'relaxed' ? 0.85 : (state.bossMood === 'angry' ? 1.18 : 1.0);
     const moodWarnDelta = state.bossMood === 'relaxed' ? 0.15 : (state.bossMood === 'angry' ? -0.12 : 0);
     const bossSpd = lv.bossSpeed
@@ -6361,6 +7426,16 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       state.bossTimer = Math.max(state.bossTimer, 0.45);
     }
 
+    if (state.bossState === 'WARN') {
+      const slowMoMult = (lv.id === 1 && state.l1FirstWarnSlowMoLeft > 0) ? 0.55 : 1.0;
+      if (lv.id === 1 && state.l1FirstWarnSlowMoLeft > 0) {
+        state.l1FirstWarnSlowMoLeft = Math.max(0, state.l1FirstWarnSlowMoLeft - dt);
+      }
+      if (slowMoMult < 1.0) {
+        state.bossTimer += dt * (1 - slowMoMult);
+      }
+    }
+
     if (state.bossState === 'BACK') {
       state.bossWarnProgress = 0;
       state.bossWarnCue = '';
@@ -6377,6 +7452,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         state.bossDodgedThisStare = false;
         state.bossClutchTriggeredThisWarn = false;
         state.bossSpeech = null;
+        if (lv.id === 1 && !state.l1FirstWarnDone) {
+          state.l1FirstWarnDone = true;
+          state.l1FirstWarnSlowMoLeft = 0.45;
+          state.centerCue = { text: '松手！', color: '#ef4444', remain: Math.max(0.85, warnDur), total: Math.max(0.85, warnDur) };
+        }
         const fakeProb = (state.dailyChallengeActive && typeof state.dailyChallengeActive.fakeoutOverride === 'number')
           ? state.dailyChallengeActive.fakeoutOverride
           : (lv.isTutorial
@@ -6503,22 +7583,24 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.streakDoubleThreshold = t2;
 
     const baseGlobalMult = (1 + upLv('fishBag') * 0.10 + gearLv('privacyFilm') * 0.12)
+      * (lv.levelPayMult || 1.0)
       * (hasLightRogue('baseBoost') ? 1.25 : 1.0)
+      * (state.activeOpeningBuff === 'golden_keyboard' ? 1.35 : 1.0)
       * (state.americanoDoubleLeft > 0 ? 2.0 : 1.0)
-      * (state.afternoonTeaLeft > 0 ? 1.5 : 1.0)
-      * (state.finalSprintActive ? 2.0 : 1.0)
+      * (state.afternoonTeaLeft > 0 ? (CONFIG.afternoonTeaMult || 1.25) : 1.0)
+      * (state.finalSprintActive ? (CONFIG.finalSprintMult || 1.45) : 1.0)
       * (state.goldRushLeft > 0 ? (lv.goldRushMult || 3.0) : 1.0)
       * (state.ultActiveLeft > 0 && state.ultActiveId === 'blue_screen' ? 2.0 : 1.0)
       * (state.endlessMode ? (state.endlessMult || 1.5) : 1.0)
-      * (state.fullBellyLeft > 0 ? 2.5 : 1.0)
-      * (state.tunnelDarkLeft > 0 ? 3.0 : 1.0)
-      * (state.galaStageLeft > 0 ? 2.5 : 1.0)
-      * (mech === 'elevator' && state.bossState === 'BACK' ? 2.2 : 1.0)
+      * (state.fullBellyLeft > 0 ? 1.8 : 1.0)
+      * (state.tunnelDarkLeft > 0 ? (2.0 * ((state.npcBond && state.npcBond.npc_train_steward >= 3) ? 1.2 : 1.0)) : 1.0)
+      * (state.galaStageLeft > 0 ? 1.8 : 1.0)
+      * (mech === 'elevator' && state.bossState === 'BACK' ? 1.6 : 1.0)
       * (state.chatSpeedBoostLeft > 0 ? (state.chatSpeedBoostMult || 1.15) : 1.0)
-      * (state.emperorShowtimeLeft > 0 ? 2.0 : 1.0)
+      * (state.emperorShowtimeLeft > 0 ? (CONFIG.emperorShowtimeMult || 1.5) : 1.0)
       * (1 + (state.lunchAfternoonBonus || 0))
       * ((state.npcBond && state.npcBond.npc_hr_sister >= 3) ? 1.20 : 1.0)
-      * (state.l1SprintBannerShown && lv.id === 1 ? 1.5 : 1.0)
+      * (state.l1SprintBannerShown && lv.id === 1 ? (CONFIG.l1SprintMult || 1.30) : 1.0)
       * ((state.dailyChallengeActive && state.dailyChallengeActive.salaryMult) || 1.0)
       * (typeof storage.getSlackCodexState === 'function' ? storage.getSlackCodexState().bonusMult : 1.0)
       * (state.eventSalaryMult || 1.0);
@@ -6537,7 +7619,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       if (state.isSlacking) {
         state.zoneTimes[state.zone] += dt;
         const lunchRate = state.zone === 1 ? CONFIG.colleagueRate : (state.zone === 2 ? CONFIG.pantryRate : (state.zone === 3 ? CONFIG.restRate : CONFIG.deskRate));
-        state.salary += lunchRate * 0.6 * dt;
+        addRunSalary(lunchRate * (lv.levelPayMult || 1.0) * 0.35 * dt);
         addUltEnergy(6 * dt);
       } else {
         addUltEnergy(4 * dt);
@@ -6571,8 +7653,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         : (state.comboTier === 2 ? (CONFIG.suspicionRiseSlackT2 || 11.0) : (CONFIG.suspicionRiseSlackT1 || 5.5));
       state.suspicion = clamp(state.suspicion + slackSuspRate * suspDef * dt, 0, 100);
 
-      const greedMult = state.comboTier === 3 ? 3.0 : (state.comboTier === 2 ? 2.0 : 1.0);
-      const mult = Math.min(CONFIG.maxSalaryMult || 3.5, baseGlobalMult * (greedMult + (state.clutchBonusMult || 0)));
+      const greedMult = state.comboTier === 3 ? 2.2 : (state.comboTier === 2 ? 1.65 : 1.0);
+      const mult = Math.min(CONFIG.maxSalaryMult || 2.0, baseGlobalMult * (greedMult + (state.clutchBonusMult || 0)));
 
       state.coinSfxTimer -= dt;
       if (state.coinSfxTimer <= 0) {
@@ -6592,7 +7674,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       if (state.reverseLeft > 0) tryUnlockCodex('reverse_master');
       if (state.tunnelDarkLeft > 0) tryUnlockCodex('tunnel_slack');
       if (state.zone === 0) {
-        state.salary += CONFIG.deskRate * mult * dt;
+        addRunSalary(CONFIG.deskRate * mult * dt);
         const gymFactor = mech === 'gym_ball' ? 2.0 : 1.0;
         state.banwei = Math.max(0, state.banwei - CONFIG.banweiDropSlack * gymFactor * dt);
         state.fishTimer += dt;
@@ -6604,10 +7686,10 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       } else if (state.zone === 1) {
         const favRate = 10.0 * (1 + upLv('espresso') * 0.15);
         state.colleagueFavor = clamp(state.colleagueFavor + favRate * dt, 0, 100);
-        state.salary += CONFIG.colleagueRate * mult * dt;
+        addRunSalary(CONFIG.colleagueRate * mult * dt);
         state.banwei = Math.max(0, state.banwei - CONFIG.banweiDropColleague * dt);
       } else if (state.zone === 2) {
-        state.salary += CONFIG.pantryRate * mult * dt;
+        addRunSalary(CONFIG.pantryRate * mult * dt);
         state.banwei = Math.max(0, state.banwei - CONFIG.banweiDropSlack * dt);
         state.pantrySlackTime += dt;
         state.pantryIntelLeft = 10.0;
@@ -6769,6 +7851,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       if (state.l1Cameo.elapsed >= state.l1Cameo.dur) state.l1Cameo = null;
     }
 
+    if (state.l1IntroOverlay) {
+      state.l1IntroOverlay.remain = Math.max(0, state.l1IntroOverlay.remain - safeDt);
+      if (state.l1IntroOverlay.remain <= 0) state.l1IntroOverlay = null;
+    }
+
     if (state.phase === 'OFFWORK_ANIM' && state.offworkAnim) {
       state.offworkAnim.elapsed += safeDt;
       state.offworkAnim.confetti.forEach(function (c) {
@@ -6841,6 +7928,14 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     finishRun: finishRun,
     acceptReviveAd: acceptReviveAd,
     declineRevive: declineRevive,
+    acceptComboSaveAd: acceptComboSaveAd,
+    declineComboSave: declineComboSave,
+    chooseLunchAllInAd: chooseLunchAllInAd,
+    dismissZoneTutorial: dismissZoneTutorial,
+    dismissL1Intro: dismissL1Intro,
+    openPreRunBuffOrStart: openPreRunBuffOrStart,
+    claimDailyCheckinDoubleAd: claimDailyCheckinDoubleAd,
+    retryChallengeAd: retryChallengeAd,
     dismissCatchFreeze: dismissCatchFreeze,
     toggleMute: toggleMute,
     claimPantryRedPacket: claimPantryRedPacket,
@@ -6858,6 +7953,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     clearOpeningBuff: clearOpeningBuff,
     requestSkinTrialAd: requestSkinTrialAd,
     equipSkin: equipSkin,
+    toggleWardrobePose: toggleWardrobePose,
+    syncSkinFromStorage: syncSkinFromStorage,
     selectTitle: selectTitle,
     tapVersionForDebug: tapVersionForDebug,
     selectLevelDelta: selectLevelDelta,
@@ -6896,8 +7993,12 @@ module.exports = { createGameEngine, computeTitle };
 const {
   GAME_META, IAP_CONFIG, ASSET_PATHS, CONFIG, ZONES, LEVELS,
   BOSS_PROFILES, NPC_PROFILES, SCENE_LAYOUT,
-  OPENING_BUFFS, UPGRADES, ULT_SKILLS
+  OPENING_BUFFS, UPGRADES, ULT_SKILLS, SKINS
 } = require('./config');
+
+function getSkinMeta(skinId) {
+  return SKINS.find(function (s) { return s.id === skinId; }) || SKINS[0];
+}
 
 function roundRectPath(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w * 0.5, h * 0.5);
@@ -7131,8 +8232,62 @@ function createRenderer(canvas, layout, wxApi) {
   let hitRects = [];
 
   const assets = {};
+  const loadedAssets = {};
+  const CORE_ASSET_KEYS = [
+    'bg_desk', 'bg_colleague', 'bg_pantry', 'bg_rest',
+    'char_malou_lobby', 'char_malou_slack', 'char_malou_work', 'char_malou_work_away', 'char_malou_offwork',
+    'char_malou_suit_slack', 'char_malou_suit_work', 'char_malou_coder_slack', 'char_malou_coder_work', 'char_malou_balcony_slack', 'char_malou_balcony_work',
+    'char_malou_suit_run', 'char_malou_coder_run', 'char_malou_balcony_run', 'char_malou_suit_panic', 'char_malou_coder_panic', 'char_malou_balcony_panic',
+    'char_malou_canteen_eat', 'char_malou_wfh_pajama',
+    'char_boss_back', 'char_boss_front', 'boss_angry', 'malou_slack', 'malou_panic',
+    'npc_colleague', 'npc_pantry_gossip', 'npc_rest_cat', 'char_badge_run',
+    'prop_codex_badge', 'prop_gift_box', 'prop_ad_video_badge', 'prop_rules_book',
+    'prop_lunch_bento', 'prop_nap_zzz', 'prop_emperor_crown', 'prop_mood_angry_cloud', 'prop_golden_keyboard'
+  ];
+  let preloadedLevelIdx = -1;
+
+  function ensureAsset(key) {
+    if (!key || !ASSET_PATHS[key]) return null;
+    let entry = loadedAssets[key];
+    if (!entry) {
+      entry = loadImageEntry(wxApi, ASSET_PATHS[key]);
+      loadedAssets[key] = entry;
+    }
+    return entry;
+  }
+
+  function preloadLevelAssets(levelIdx) {
+    if (levelIdx === preloadedLevelIdx) return;
+    preloadedLevelIdx = levelIdx;
+    [levelIdx, levelIdx + 1].forEach(function (idx) {
+      const lv = LEVELS[idx];
+      if (!lv) return;
+      ensureAsset(lv.mainBg);
+      const bp = BOSS_PROFILES[lv.bossKey];
+      if (bp) {
+        ensureAsset(bp.backKey);
+        ensureAsset(bp.frontKey);
+        ensureAsset(bp.angryKey);
+      }
+      if (lv.zoneNpcs) {
+        Object.keys(lv.zoneNpcs).forEach(function (zKey) {
+          ensureAsset(lv.zoneNpcs[zKey]);
+        });
+      }
+    });
+  }
+
   Object.keys(ASSET_PATHS).forEach(function (k) {
-    assets[k] = loadImageEntry(wxApi, ASSET_PATHS[k]);
+    if (CORE_ASSET_KEYS.indexOf(k) !== -1) {
+      loadedAssets[k] = loadImageEntry(wxApi, ASSET_PATHS[k]);
+      assets[k] = loadedAssets[k];
+    } else {
+      Object.defineProperty(assets, k, {
+        configurable: true,
+        enumerable: true,
+        get: function () { return ensureAsset(k); }
+      });
+    }
   });
   const ZONE_BG_KEYS = ['bg_desk', 'bg_colleague', 'bg_pantry', 'bg_rest'];
 
@@ -7612,7 +8767,7 @@ function createRenderer(canvas, layout, wxApi) {
         ctx.scale(popSc, popSc);
         ctx.translate(-(bx + ew * 0.5), -(by + eh * 0.5));
         fillRoundRect(ctx, bx, by, ew, eh, 18, eg.bad ? '#b91c1c' : (eg.color || '#d97706'), '#ffffff', 2.0);
-        if (eg.kind === 'mystery_box' && assets.prop_express_parcel && assets.prop_express_parcel.ready) {
+        if (eg.kind === 'mystery_box' && assets.prop_express_parcel && assets.prop_express_parcel.loaded) {
           ctx.drawImage(assets.prop_express_parcel.img, bx + 10, by + 6, 24, 24);
           ctx.textAlign = 'center';
           ctx.fillStyle = '#ffffff';
@@ -7630,7 +8785,7 @@ function createRenderer(canvas, layout, wxApi) {
     }
 
     // V8 第 1 关 Beat 2：同事右侧弹性探头剧透（不暂停、不挡主角）
-    if (state.l1Cameo && assets.npc_colleague && assets.npc_colleague.ready) {
+    if (state.l1Cameo && assets.npc_colleague && assets.npc_colleague.loaded) {
       const cm = state.l1Cameo;
       const el = cm.elapsed || 0;
       const dur = cm.dur || 3.2;
@@ -7659,7 +8814,7 @@ function createRenderer(canvas, layout, wxApi) {
       const mx = (W - mw) * 0.5;
       const my = Math.round(playH * 0.54);
       fillRoundRect(ctx, mx, my, mw, mh, 25, '#0284c7', '#fef08a', 2.2);
-      if (assets.prop_golden_keyboard && assets.prop_golden_keyboard.ready) {
+      if (assets.prop_golden_keyboard && assets.prop_golden_keyboard.loaded) {
         ctx.drawImage(assets.prop_golden_keyboard.img, mx + 12, my + 9, 32, 32);
       }
       ctx.textAlign = 'center';
@@ -7680,6 +8835,33 @@ function createRenderer(canvas, layout, wxApi) {
   }
 
   // ==================== 主角立绘（bottom-center 贴合桌面 + 3 段式真人走动演出） ====================
+  function drawSkinOverlay(skinId, cx, footY, size, t) {
+    if (!skinId || skinId === 'default') return;
+    ctx.save();
+    if (skinId === 'skin_suit') {
+      const aura = 0.24 + Math.sin(t * 5) * 0.08;
+      ctx.strokeStyle = 'rgba(250, 204, 21, ' + aura.toFixed(2) + ')';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(cx, footY - size * 0.48, size * 0.43, 0, Math.PI * 2); ctx.stroke();
+      ctx.font = '14px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('👔', cx + size * 0.34, footY - size * 0.80);
+    } else if (skinId === 'skin_coder') {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.50)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(cx, footY - size * 0.48, size * 0.43, 0, Math.PI * 2); ctx.stroke();
+      fillRoundRect(ctx, cx + size * 0.16, footY - size * 0.90, 32, 16, 8, '#0f172a', '#38bdf8', 1.2);
+      ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('</>', cx + size * 0.16 + 16, footY - size * 0.90 + 11.5);
+    } else if (skinId === 'skin_balcony') {
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.50)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(cx, footY - size * 0.48, size * 0.43, 0, Math.PI * 2); ctx.stroke();
+      ctx.font = '15px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🪴', cx - size * 0.34, footY - size * 0.78 + Math.sin(t * 4) * 2.5);
+    }
+    ctx.restore();
+  }
+
   function drawPlayer(state, W, playH, sceneCfg) {
     const t = state.totalTime;
     const pCfg = sceneCfg.player || { x: 0.44, bottomY: 0.90, size: 120 };
@@ -7687,7 +8869,8 @@ function createRenderer(canvas, layout, wxApi) {
     if (state.walkMove) {
       const wm = state.walkMove;
       const baseFootY = pCfg.bottomY * playH;
-      const runSprite = assets.char_malou_offwork || assets.char_malou_work_away || assets.char_malou_work;
+      const walkSkinMeta = getSkinMeta(state.activeSkinId);
+      const runSprite = assets[walkSkinMeta.runKey] || assets.char_malou_offwork || assets.char_malou_work_away || assets.char_malou_work;
       let px = pCfg.x * W;
       let py = baseFootY;
       let lean = wm.dir * 0.14;
@@ -7730,15 +8913,18 @@ function createRenderer(canvas, layout, wxApi) {
 
       drawContactShadow(ctx, px, baseFootY, 32, 8);
 
-      // 脚底淡白扬尘
+      // 脚底 3 团白色半透明奔跑烟尘粒子（随移动膨胀淡出）
       if (showDust) {
         ctx.save();
         for (let d = 0; d < 3; d++) {
-          const dx = px - wm.dir * (20 + d * 14);
-          const dy = baseFootY - 6 - d * 3;
-          ctx.fillStyle = 'rgba(241, 245, 249, ' + (0.62 - d * 0.16).toFixed(2) + ')';
+          const puffPhase = (wm.elapsed * 4.5 + d * 0.33) % 1;
+          const dx = px - wm.dir * (22 + d * 15 + puffPhase * 12);
+          const dy = baseFootY - 6 - d * 2 - puffPhase * 6;
+          const radius = 6 + d * 1.4 + puffPhase * 5;
+          const alpha = Math.max(0.08, (1 - puffPhase) * (0.72 - d * 0.12));
+          ctx.fillStyle = 'rgba(255, 255, 255, ' + alpha.toFixed(2) + ')';
           ctx.beginPath();
-          ctx.arc(dx, dy, 8 - d * 1.6, 0, Math.PI * 2);
+          ctx.arc(dx, dy, radius, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
@@ -7815,15 +9001,33 @@ function createRenderer(canvas, layout, wxApi) {
       ctx.beginPath(); ctx.arc(0, -pCfg.size * 0.48, pCfg.size * 0.48, 0, Math.PI * 2); ctx.fill();
     }
 
-    const workSprite = sceneCfg.hasDesk ? assets.char_malou_work : (assets.char_malou_work_away || assets.char_malou_work);
-    const sprite = (inLunch || state.isSlacking) ? assets.char_malou_slack : workSprite;
+    const lv = LEVELS[state.levelIdx] || LEVELS[0];
+    const curMainBg = state.endlessMode ? (state.endlessBgKey || 'bg_print_room') : lv.mainBg;
+    const skinMeta = getSkinMeta(state.activeSkinId);
+    let slackSprite = assets[skinMeta.slackKey] || assets.char_malou_slack;
+    if (skinMeta.id === 'default') {
+      if ((inLunch && state.lunchMode !== 'nap') || curMainBg === 'bg_canteen') {
+        slackSprite = (assets.char_malou_canteen_eat && assets.char_malou_canteen_eat.loaded)
+          ? assets.char_malou_canteen_eat
+          : slackSprite;
+      } else if (curMainBg === 'bg_wfh_bedroom') {
+        slackSprite = (assets.char_malou_wfh_pajama && assets.char_malou_wfh_pajama.loaded)
+          ? assets.char_malou_wfh_pajama
+          : slackSprite;
+      }
+    }
+    const defaultWorkSprite = sceneCfg.hasDesk ? assets.char_malou_work : (assets.char_malou_work_away || assets.char_malou_work);
+    const workSprite = skinMeta.id === 'default' ? defaultWorkSprite : (assets[skinMeta.workKey] || defaultWorkSprite);
+    const sprite = (inLunch || state.isSlacking) ? slackSprite : workSprite;
     drawSpriteBottom(ctx, sprite, 0, 0, pCfg.size, !!sceneCfg.bottomFade);
     ctx.restore();
 
+    drawSkinOverlay(state.activeSkinId, px + offsetX, py + offsetY, pCfg.size, t);
+
     if (inLunch) {
-      if (state.lunchMode === 'nap' && assets.prop_nap_zzz && assets.prop_nap_zzz.ready) {
+      if (state.lunchMode === 'nap' && assets.prop_nap_zzz && assets.prop_nap_zzz.loaded) {
         ctx.drawImage(assets.prop_nap_zzz.img, px + 30, py - pCfg.size * 0.92 + Math.sin(t * 4) * 4, 34, 34);
-      } else if (assets.prop_lunch_bento && assets.prop_lunch_bento.ready) {
+      } else if (assets.prop_lunch_bento && assets.prop_lunch_bento.loaded) {
         ctx.drawImage(assets.prop_lunch_bento.img, px + 34, py - pCfg.size * 0.34 + Math.sin(t * 4.5) * 3, 34, 34);
       }
     }
@@ -7853,27 +9057,53 @@ function createRenderer(canvas, layout, wxApi) {
     }
   }
 
+  function drawAdPillButton(id, x, y, w, h, text, bg, border, data, fontSize) {
+    fillRoundRect(ctx, x, y, w, h, Math.min(24, h * 0.5), bg || '#d97706', border || '#fef08a', 1.8);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold ' + (fontSize || 14) + 'px sans-serif';
+    const hasBadge = assets.prop_ad_video_badge && assets.prop_ad_video_badge.loaded;
+    if (hasBadge) {
+      const iconSz = Math.min(24, h - 14);
+      ctx.drawImage(assets.prop_ad_video_badge.img, x + 12, y + (h - iconSz) * 0.5, iconSz, iconSz);
+      drawTextEllipsis(ctx, text, x + 12 + iconSz + (w - 24 - iconSz) * 0.5, y + h * 0.5 + (fontSize || 14) * 0.35, w - 32 - iconSz);
+    } else {
+      drawTextEllipsis(ctx, '🎬 ' + text, x + w * 0.5, y + h * 0.5 + (fontSize || 14) * 0.35, w - 16);
+    }
+    if (id) addHit(id, x, y, w, h, data);
+  }
+
   function drawFloatTips(state, W, H) {
     if (!state.floatTips || state.floatTips.length === 0) return;
+    const minY = (layout.safeTop || 20) + 146;
+    const laneLastY = { left: minY - 28, right: minY - 28 };
+    let altToggle = 0;
     const sorted = state.floatTips.slice().sort(function (a, b) { return a.y - b.y; });
-    const yPositions = [];
-    sorted.forEach(function (tip, idx) {
-      let yPx = tip.y * H;
-      if (idx > 0) {
-        yPx = Math.max(yPx, yPositions[idx - 1] + 30);
+    sorted.forEach(function (tip) {
+      let lane = tip.lane === 'left' || tip.lane === 'right' ? tip.lane : ((altToggle++ % 2 === 0) ? 'left' : 'right');
+      let yPx = Math.max(minY, tip.y * H);
+      if (yPx < laneLastY[lane] + 28) {
+        const other = lane === 'left' ? 'right' : 'left';
+        if (yPx >= laneLastY[other] + 28) {
+          lane = other;
+        } else {
+          yPx = laneLastY[lane] + 28;
+        }
       }
-      yPositions.push(yPx);
+      laneLastY[lane] = yPx;
 
+      const laneCx = lane === 'left' ? (W * 0.265) : (W * 0.735);
+      const maxPillW = W * 0.45;
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, tip.life / tip.maxLife));
-      ctx.font = 'bold 12.5px sans-serif';
-      const tw = Math.min(W - 36, Math.max(132, ctx.measureText(tip.text).width + 26));
-      const tx = W * 0.5 - tw * 0.5;
-      const ty = yPx - 14;
-      fillRoundRect(ctx, tx, ty, tw, 24, 12, 'rgba(15, 23, 42, 0.90)', tip.color || '#ffd166', 1.4);
+      ctx.font = 'bold 11.5px sans-serif';
+      const tw = Math.min(maxPillW, Math.max(104, ctx.measureText(tip.text).width + 20));
+      const tx = Math.max(8, Math.min(W - tw - 8, laneCx - tw * 0.5));
+      const ty = yPx - 12;
+      fillRoundRect(ctx, tx, ty, tw, 23, 11.5, 'rgba(15, 23, 42, 0.90)', tip.color || '#ffd166', 1.3);
       ctx.textAlign = 'center';
       ctx.fillStyle = tip.color || '#ffd166';
-      drawTextEllipsis(ctx, tip.text, W * 0.5, ty + 16.5, tw - 16);
+      drawTextEllipsis(ctx, tip.text, tx + tw * 0.5, ty + 15.5, tw - 14);
       ctx.restore();
     });
   }
@@ -7883,6 +9113,12 @@ function createRenderer(canvas, layout, wxApi) {
     const topY = layout.safeTop;
     const rightLimit = layout.capsuleLeft - 8;
     const bossHere = state.bossZone === state.zone;
+
+    // 反向规则全屏淡紫氛围滤镜（第 3 关及后续直观提示）
+    if (state.reverseLeft > 0) {
+      ctx.fillStyle = 'rgba(124, 58, 237, 0.22)';
+      ctx.fillRect(0, 0, W, playH);
+    }
 
     // 紧迫暗红暗角（Vignette）随老板预警/盯人向中心收紧
     if (state.vignetteAlpha > 0.03) {
@@ -7966,7 +9202,7 @@ function createRenderer(canvas, layout, wxApi) {
     const mood = state.bossMood || 'normal';
     const moodText = mood === 'relaxed' ? '😌轻松' : (mood === 'angry' ? '😤暴躁' : '🧐认真');
     const moodCol = mood === 'relaxed' ? '#4ade80' : (mood === 'angry' ? '#fca5a5' : '#93c5fd');
-    if (mood === 'angry' && assets.prop_mood_angry_cloud && assets.prop_mood_angry_cloud.ready) {
+    if (mood === 'angry' && assets.prop_mood_angry_cloud && assets.prop_mood_angry_cloud.loaded) {
       ctx.drawImage(assets.prop_mood_angry_cloud.img, cardX + cardW - 58, topY + 30, 14, 14);
     }
     ctx.textAlign = 'right';
@@ -8053,7 +9289,7 @@ function createRenderer(canvas, layout, wxApi) {
       fillRoundRect(ctx, 14, infoY, W - 28, 30, 15, '#d97706', '#fef08a', 2.0);
       ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('👑 影帝时刻！3连极限装忙 · 工资 ×2 (' + Math.ceil(state.emperorShowtimeLeft) + 's)', W * 0.5, infoY + 20);
-      if (assets.prop_emperor_crown && assets.prop_emperor_crown.ready) {
+      if (assets.prop_emperor_crown && assets.prop_emperor_crown.loaded) {
         ctx.drawImage(assets.prop_emperor_crown.img, W * 0.5 - 24, infoY + 36 + Math.sin(state.totalTime * 8) * 3, 48, 48);
       }
       infoY += 36;
@@ -8105,13 +9341,34 @@ function createRenderer(canvas, layout, wxApi) {
       ctx.strokeRect(5, 5, W - 10, playH - 10);
     }
 
-    // 至多 1 条极细次级情报条（午休期间老板不在办公室，不显示）
-    if (state.lunchBreakLeft <= 0 && state.bossPredictionText && state.bossState !== 'WARN') {
+    // 至多 1 条极细次级情报条（反向规则优先提示，其次茶水间八卦情报；午休期间隐藏）
+    if (state.reverseLeft > 0 && bossHere && state.bossState === 'WARN') {
+      fillRoundRect(ctx, 26, infoY, W - 52, 22, 11, 'rgba(109,40,217,0.92)', '#ddd6fe', 1.1);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center';
+      drawTextEllipsis(ctx, '🔀 反向规则生效中：松手赚钱 · 按住装忙 (' + Math.ceil(state.reverseLeft) + 's)', W * 0.5, infoY + 15, W - 64);
+      infoY += 26;
+    } else if (state.lunchBreakLeft <= 0 && state.bossPredictionText && state.bossState !== 'WARN') {
       const isFake = state.bossPredictionText.indexOf('假动作') !== -1;
       fillRoundRect(ctx, 34, infoY, W - 68, 22, 11, isFake ? 'rgba(2,132,199,0.9)' : 'rgba(220,38,38,0.9)', '#fff', 1);
       ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
       drawTextEllipsis(ctx, state.bossPredictionText, W * 0.5, infoY + 15, W - 82);
       infoY += 26;
+    } else if (state.l3ReverseTipShown && state.reverseLeft > 0) {
+      fillRoundRect(ctx, 14, infoY, 174, 22, 11, 'rgba(109,40,217,0.90)', '#ddd6fe', 1);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('🔀 松手=赚 / 按住=忙', 101, infoY + 14.5);
+      infoY += 26;
+    }
+
+    // 第 1 关开局简洁一句话引导遮罩（不遮挡顶栏，首次触摸或 2.8s 收起）
+    if (state.l1IntroOverlay && state.l1IntroOverlay.remain > 0) {
+      const iy = playH * 0.36;
+      fillRoundRect(ctx, 20, iy, W - 40, 82, 18, 'rgba(15, 23, 42, 0.90)', '#fde047', 2.0);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047'; ctx.font = 'bold 15px sans-serif';
+      drawTextEllipsis(ctx, '👆 ' + state.l1IntroOverlay.text, W * 0.5, iy + 36, W - 60);
+      ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 11.5px sans-serif';
+      ctx.fillText('现在【按住屏幕】立即开始赚工资！', W * 0.5, iy + 62);
     }
 
     // 中央大字闪现提示（按住！/ 松手！/ 极限装忙！）
@@ -8289,13 +9546,15 @@ function createRenderer(canvas, layout, wxApi) {
         const intelTarget = (state.fakeoutRadarActive || state.predictCharges > 0 || state.intelLeft > 0) && state.bossNextZone === i;
         const lockedPress = state.rawPressing;
         const zLabel = i === 0 ? (lv.zone0Name || z.name) : z.name;
+        const needBankBlink = i === 0 && state.zone === 3 && (state.pocketCash || 0) >= 100;
+        const blinkOn = needBankBlink && Math.floor(state.totalTime * 6) % 2 === 0;
         ctx.save();
         if (lockedPress && !isActive) ctx.globalAlpha = 0.55;
         fillRoundRect(
           ctx, zx, btnY, zw, btnH, 16,
-          isWalkingTo ? '#0284c7' : (isActive ? '#10B981' : 'rgba(30,41,59,0.92)'),
-          isWalkingTo ? '#fde047' : (isActive ? '#A7F3D0' : (intelTarget ? '#38bdf8' : 'rgba(255,255,255,0.18)')),
-          isActive ? 2.2 : 1.2
+          isWalkingTo ? '#0284c7' : (isActive ? '#10B981' : (blinkOn ? '#b45309' : 'rgba(30,41,59,0.92)')),
+          isWalkingTo ? '#fde047' : (needBankBlink ? '#fde047' : (isActive ? '#A7F3D0' : (intelTarget ? '#38bdf8' : 'rgba(255,255,255,0.18)'))),
+          (isActive || needBankBlink) ? 2.2 : 1.2
         );
         ctx.textAlign = 'center';
         ctx.fillStyle = '#FFFFFF';
@@ -8303,8 +9562,8 @@ function createRenderer(canvas, layout, wxApi) {
         ctx.fillText(z.icon, zx + zw * 0.5, btnY + btnH * 0.34);
         ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 13px sans-serif';
         drawTextEllipsis(ctx, zLabel, zx + zw * 0.5, btnY + btnH * 0.62, zw - 6);
-        ctx.fillStyle = isWalkingTo ? '#fef08a' : (isActive ? '#ECFDF5' : '#94a3b8'); ctx.font = '10px sans-serif';
-        drawTextEllipsis(ctx, isWalkingTo ? '🚶前往中' : z.shortTag, zx + zw * 0.5, btnY + btnH * 0.84, zw - 8);
+        ctx.fillStyle = isWalkingTo ? '#fef08a' : (needBankBlink ? '#fde047' : (isActive ? '#ECFDF5' : '#94a3b8')); ctx.font = '10px sans-serif';
+        drawTextEllipsis(ctx, isWalkingTo ? '🚶前往中' : (needBankBlink ? '回巢存钱!' : z.shortTag), zx + zw * 0.5, btnY + btnH * 0.84, zw - 8);
         if (bossAt) {
           ctx.fillStyle = '#ef4444';
           ctx.beginPath(); ctx.arc(zx + zw - 10, btnY + 10, 5, 0, Math.PI * 2); ctx.fill();
@@ -8323,9 +9582,9 @@ function createRenderer(canvas, layout, wxApi) {
     if ((gear.rearMirror || 0) > 0) statusParts.push('🔍后视镜Lv.' + gear.rearMirror);
     else if ((gear.privacyFilm || 0) > 0) statusParts.push('📱防窥膜Lv.' + gear.privacyFilm);
     if ((gear.silentKey || 0) > 0) statusParts.push('⌨️静音键盘Lv.' + gear.silentKey);
-    if (state.emperorShowtimeLeft > 0) statusParts.push('👑影帝×2(' + Math.ceil(state.emperorShowtimeLeft) + 's)');
+    if (state.emperorShowtimeLeft > 0) statusParts.push('👑影帝×1.5(' + Math.ceil(state.emperorShowtimeLeft) + 's)');
     else if (state.americanoDoubleLeft > 0) statusParts.push('🧊美式×2(' + Math.ceil(state.americanoDoubleLeft) + 's)');
-    statusParts.push('倍率上限 ' + (CONFIG.maxSalaryMult || 3.5).toFixed(1) + 'x');
+    statusParts.push('倍率上限 ' + (CONFIG.maxSalaryMult || 2.4).toFixed(1) + 'x');
     fillRoundRect(ctx, 12, statusY, W - 24, statusH, 12, 'rgba(30, 41, 59, 0.88)', 'rgba(148, 163, 184, 0.35)', 1);
     ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 10.5px sans-serif'; ctx.textAlign = 'center';
     drawTextEllipsis(ctx, statusParts.join(' · '), W * 0.5, statusY + 16, W - 40);
@@ -8404,8 +9663,25 @@ function createRenderer(canvas, layout, wxApi) {
       }
       ctx.restore();
 
+      // 脚后 3 团白色奔跑烟尘粒子
+      ctx.save();
+      for (let d = 0; d < 3; d++) {
+        const puffPhase = (t * 4.2 + d * 0.33) % 1;
+        const dx = mx - 36 - d * 18 - puffPhase * 14;
+        const dy = playH * 0.84 - 10 - puffPhase * 6;
+        const r = 7 + d * 1.5 + puffPhase * 6;
+        const alpha = Math.max(0.10, (1 - puffPhase) * (0.75 - d * 0.12));
+        ctx.fillStyle = 'rgba(255, 255, 255, ' + alpha.toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.arc(dx, dy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
       drawContactShadow(ctx, mx, playH * 0.84, 34, 9);
-      drawSpriteBottom(ctx, assets.char_malou_offwork, mx, my, 128);
+      const offworkSkinMeta = getSkinMeta(state.activeSkinId);
+      const offworkSprite = assets[offworkSkinMeta.runKey] || assets.char_malou_offwork;
+      drawSpriteBottom(ctx, offworkSprite, mx, my, 128);
       drawSpeechBubble(ctx, '拜拜了您嘞！明天再摸！', Math.min(mx, W - 96), my - 130, '#059669', '#fef08a', '#fff', 170, W);
 
       if (lv.id === 6) {
@@ -8487,7 +9763,7 @@ function createRenderer(canvas, layout, wxApi) {
   function drawLunchChoiceModal(state, W, H) {
     const locked = state.popupLockTimer > 0;
     const mw = W - 28;
-    const mh = 436;
+    const mh = 472;
     const mx = 14;
     const my = layout.safeTop + (H - layout.safeTop - layout.safeBottom - mh) * 0.5;
     ctx.fillStyle = 'rgba(7, 10, 18, 0.78)';
@@ -8496,9 +9772,9 @@ function createRenderer(canvas, layout, wxApi) {
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#FACC15'; ctx.font = 'bold 20px sans-serif';
-    ctx.fillText('🍱 12:00 午休干饭时间到！', W * 0.5, my + 40);
-    ctx.fillStyle = locked ? '#fbbf24' : '#e2e8f0'; ctx.font = 'bold 12px sans-serif';
-    ctx.fillText(locked ? '⏳ 防误触保护中，请看清选项再决定…' : '老板去食堂了，12:00–14:00 零抓包自由活动！', W * 0.5, my + 66);
+    ctx.fillText('🍱 12:00 午休干饭时间到！', W * 0.5, my + 38);
+    ctx.fillStyle = locked ? '#fbbf24' : '#e2e8f0'; ctx.font = 'bold 11.5px sans-serif';
+    ctx.fillText(locked ? '⏳ 零抓包自由期 · 防误触锁 0.7s…' : '零抓包自由期 · 先看清选项再决定', W * 0.5, my + 62);
 
     const cardThemes = [
       { bg: '#B45309', border: '#FDE047' },
@@ -8507,19 +9783,32 @@ function createRenderer(canvas, layout, wxApi) {
     ];
     const choices = state.lunchChoices || [];
     choices.forEach(function (c, i) {
-      const y = my + 90 + i * 108;
+      const y = my + 80 + i * 96;
       const th = cardThemes[i % cardThemes.length];
       ctx.save();
       if (locked) ctx.globalAlpha = 0.72;
-      fillRoundRect(ctx, mx + 16, y, mw - 32, 94, 16, th.bg, locked ? '#94a3b8' : th.border, 2.0);
+      fillRoundRect(ctx, mx + 16, y, mw - 32, 84, 15, th.bg, locked ? '#94a3b8' : th.border, 2.0);
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 17px sans-serif';
-      drawTextEllipsis(ctx, c.ico + ' ' + c.title, mx + 32, y + 38, mw - 64);
-      ctx.fillStyle = '#FEF9C3'; ctx.font = 'bold 12.5px sans-serif';
-      drawTextEllipsis(ctx, c.desc, mx + 32, y + 68, mw - 64);
+      ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 16px sans-serif';
+      drawTextEllipsis(ctx, c.ico + ' ' + c.title, mx + 32, y + 34, mw - 64);
+      ctx.fillStyle = '#FEF9C3'; ctx.font = 'bold 12px sans-serif';
+      drawTextEllipsis(ctx, c.desc, mx + 32, y + 62, mw - 64);
       ctx.restore();
-      addHit('pickLunchChoice', mx + 16, y, mw - 32, 94, i);
+      addHit('pickLunchChoice', mx + 16, y, mw - 32, 84, i);
     });
+
+    const allY = my + 372;
+    ctx.save();
+    if (locked) ctx.globalAlpha = 0.72;
+    drawAdPillButton(
+      locked ? null : 'lunchAllInAd',
+      mx + 16, allY, mw - 32, 76,
+      '看视频：三样午休我全都要！\n回1心+挡枪盾+满大招+¥25',
+      '#d97706', '#fef08a', null, 15
+    );
+    ctx.fillStyle = '#fef3c7'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('回1心 + 挡枪盾 + 满大招 + ¥25（每局限1次）', W * 0.5 + 10, allY + 58);
+    ctx.restore();
   }
 
   // ==================== 极简大气大厅 ====================
@@ -8553,13 +9842,26 @@ function createRenderer(canvas, layout, wxApi) {
     );
     addHit('openNameModal', 46, topY - 8, nickMaxW + 14, 38 + 16);
 
-    // 轻量化版本号小标（保留 5 连点调试面板）
+    // 轻量化版本号小标（保留 5 连点调试面板）+ 右下角「怎么玩」规则书按钮
     fillRoundRect(ctx, 14, topY + 42, 48, 18, 9, 'rgba(15, 23, 42, 0.42)', 'rgba(255, 255, 255, 0.10)', 1);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
     ctx.font = 'bold 9px sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('v' + GAME_META.version, 38, topY + 54.5);
     addHit('tapVersion', 14, topY + 42, 48, 18);
+
+    const rulesX = W - 64;
+    const rulesY = topY + 42;
+    fillRoundRect(ctx, rulesX, rulesY, 52, 26, 13, 'rgba(15, 23, 42, 0.80)', 'rgba(253, 224, 71, 0.55)', 1.2);
+    if (assets.prop_rules_book && assets.prop_rules_book.loaded) {
+      ctx.drawImage(assets.prop_rules_book.img, rulesX + 5, rulesY + 4, 18, 18);
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText('规则', rulesX + 25, rulesY + 16.5);
+    } else {
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('❓规则', rulesX + 26, rulesY + 16.5);
+    }
+    addHit('openRulesModal', rulesX - 4, rulesY - 4, 60, 34);
 
     // 2. 双行 3D 卡通立体主标题
     function draw3DTitleLine(text, cx, cy, fontSize) {
@@ -8636,7 +9938,9 @@ function createRenderer(canvas, layout, wxApi) {
     const floatY = Math.sin(state.totalTime * 2.2) * 4;
     const heroBottomY = selY + 14 + floatY;
 
-    drawSpriteBottom(ctx, assets.char_malou_lobby || assets.char_malou_slack, W * 0.5, heroBottomY, heroSize, false);
+    const skinMeta = getSkinMeta(state.activeSkinId);
+    const lobbySprite = assets[skinMeta.lobbyKey] || assets.char_malou_lobby || assets.char_malou_slack;
+    drawSpriteBottom(ctx, lobbySprite, W * 0.5, heroBottomY, heroSize, false);
     drawSpeechBubble(
       ctx,
       '按住摸鱼 · 松手装忙',
@@ -8648,6 +9952,14 @@ function createRenderer(canvas, layout, wxApi) {
       152,
       W
     );
+    // 主角右侧换装试穿快捷角标（纯广告免费试用，零价格）
+    const skinPillW = 84;
+    const skinPillX = Math.min(W - skinPillW - 14, W * 0.5 + heroSize * 0.24);
+    const skinPillY = heroBottomY - 48;
+    fillRoundRect(ctx, skinPillX, skinPillY, skinPillW, 26, 13, 'rgba(217, 119, 6, 0.94)', '#fde047', 1.3);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 10.5px sans-serif';
+    ctx.fillText('👔 换装试穿', skinPillX + skinPillW * 0.5, skinPillY + 17);
+    addHit('openWardrobe', skinPillX - 4, skinPillY - 4, skinPillW + 8, 34);
 
     // 4. 选关胶囊（◀ 第X关 ▶，点击中间打开选关弹窗）
     const selX = 30;
@@ -8795,39 +10107,46 @@ function createRenderer(canvas, layout, wxApi) {
       }
       addHit(item.id, nx, navY, navW, navH);
     });
+
+    // 底部合规定位与健康游戏忠告小字
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+    ctx.font = '9px sans-serif';
+    ctx.fillText('虚拟工资积分不可提现 · 抵制不良游戏，适度游戏益脑', W * 0.5, H - 3);
   }
 
-  // ==================== 开局免费增益选择弹窗 ====================
+  // ==================== 开局免费增益三选一弹窗（支持大厅设置 & 开局前移拦截） ====================
   function drawOpeningBuffModal(state, W, H) {
-    ctx.fillStyle = 'rgba(8, 13, 26, 0.78)';
+    ctx.fillStyle = 'rgba(8, 13, 26, 0.80)';
     ctx.fillRect(0, 0, W, H);
 
+    const isPreRun = state.phase === 'PRE_RUN_BUFF';
     const mw = Math.min(346, W - 28);
-    const mh = 326;
+    const mh = 376;
     const mx = (W - mw) * 0.5;
     const my = (H - mh) * 0.5;
-    fillRoundRect(ctx, mx, my, mw, mh, 22, 'rgba(15, 23, 42, 0.94)', 'rgba(255, 255, 255, 0.18)', 1.5);
+    fillRoundRect(ctx, mx, my, mw, mh, 22, 'rgba(15, 23, 42, 0.96)', '#38bdf8', 1.8);
 
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#FEF3C7';
+    ctx.fillStyle = '#7dd3fc';
     ctx.font = 'bold 18px sans-serif';
-    ctx.fillText('🎬 开局免费增益（选填）', W * 0.5, my + 34);
+    ctx.fillText('🎁 开局免费增益', W * 0.5, my + 32);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '11px sans-serif';
-    ctx.fillText('看激励视频二选一，本局免费生效（可随时取消）', W * 0.5, my + 56);
+    ctx.fillText(isPreRun ? '自愿看视频带 1 项强力装备进场（或直接开玩）' : '看激励视频三选一，下局免费生效', W * 0.5, my + 53);
 
     OPENING_BUFFS.forEach(function (b, i) {
-      const cy = my + 74 + i * 94;
+      const cy = my + 68 + i * 76;
       const selected = state.pendingOpeningBuff === b.id;
       fillRoundRect(
         ctx,
         mx + 16,
         cy,
         mw - 32,
-        82,
+        66,
         14,
-        selected ? 'rgba(14, 116, 144, 0.36)' : 'rgba(30, 41, 59, 0.90)',
-        selected ? '#38bdf8' : 'rgba(255, 255, 255, 0.14)',
+        selected ? 'rgba(14, 116, 144, 0.36)' : 'rgba(30, 41, 59, 0.92)',
+        selected ? '#38bdf8' : 'rgba(253, 224, 71, 0.45)',
         1.4
       );
       ctx.textAlign = 'left';
@@ -8836,23 +10155,119 @@ function createRenderer(canvas, layout, wxApi) {
       drawTextEllipsis(ctx, b.ico + ' ' + b.name, mx + 28, cy + 26, mw - 156);
       ctx.fillStyle = '#CBD5E1';
       ctx.font = '11px sans-serif';
-      drawTextEllipsis(ctx, b.desc, mx + 28, cy + 48, mw - 64);
+      drawTextEllipsis(ctx, b.desc, mx + 28, cy + 48, mw - 156);
 
       drawButton(
         selected ? 'clearOpeningBuff' : 'pickOpeningBuff',
-        mx + mw - 124,
-        cy + 14,
-        96,
-        30,
+        mx + mw - 118,
+        cy + 16,
+        90,
+        34,
         selected ? '✅ 取消' : '🎬 免费领',
-        selected ? '#0284c7' : '#10b981',
-        selected ? '#7dd3fc' : '#6ee7b7',
+        selected ? '#0284c7' : '#d97706',
+        selected ? '#7dd3fc' : '#fef08a',
         b.id,
-        11
+        11.5
       );
     });
 
-    drawButton('closeModal', mx + 24, my + mh - 56, mw - 48, 42, '返回首页', '#334155', 'rgba(255,255,255,0.22)', null, 14);
+    if (isPreRun) {
+      drawButton('startGameDirect', mx + 24, my + mh - 58, mw - 48, 44, '直接上班（不看）', '#10b981', '#86efac', null, 15);
+    } else {
+      drawButton('closeModal', mx + 24, my + mh - 58, mw - 48, 44, '返回首页', '#334155', 'rgba(255,255,255,0.22)', null, 14);
+    }
+  }
+
+  function drawComboSaveModal(state, W, H) {
+    ctx.fillStyle = 'rgba(7, 10, 18, 0.84)';
+    ctx.fillRect(0, 0, W, H);
+    const mw = W - 40;
+    const mx = 20;
+    const my = H * 0.24;
+    fillRoundRect(ctx, mx, my, mw, 316, 22, '#0f172a', '#f97316', 2.4);
+
+    const tier = (state.pendingComboSave && state.pendingComboSave.tier) || 2;
+    const locked = state.popupLockTimer > 0;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fb923c'; ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('🔥 连击保护', W * 0.5, my + 44);
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 15px sans-serif';
+    ctx.fillText('贪心 ×' + tier + ' 连击断了！', W * 0.5, my + 80);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '12.5px sans-serif';
+    ctx.fillText('抓包瞬间可保住倍率并免扣薪（每局限 1 次）', W * 0.5, my + 108);
+
+    drawAdPillButton(
+      locked ? null : 'acceptComboSaveAd',
+      mx + 22, my + 132, mw - 44, 58,
+      locked ? '⏳ 防误触锁定 0.7s…' : ('看视频保住 ×' + tier + ' 倍率续冲'),
+      locked ? '#334155' : '#d97706',
+      locked ? '#64748b' : '#fef08a',
+      null, 15
+    );
+    drawButton(
+      locked ? null : 'declineComboSave',
+      mx + 22, my + 206, mw - 44, 46,
+      '算了，重新攒',
+      '#334155', '#64748b', null, 14
+    );
+    ctx.fillStyle = '#94a3b8'; ctx.font = '10.5px sans-serif';
+    ctx.fillText('· 仅贪心连击 ≥4.5s 触发 · 0.7s 防误触锁定', W * 0.5, my + 284);
+  }
+
+  function drawZoneTutorialModal(state, W, H) {
+    ctx.fillStyle = 'rgba(7, 10, 18, 0.82)';
+    ctx.fillRect(0, 0, W, H);
+    const mw = W - 32;
+    const mx = 16;
+    const mh = 396;
+    const my = (H - mh) * 0.5;
+    fillRoundRect(ctx, mx, my, mw, mh, 22, '#0f172a', '#38bdf8', 2.2);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 19px sans-serif';
+    ctx.fillText('🗺️ 第 2 关解锁：四大摸鱼区域！', W * 0.5, my + 38);
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '11.5px sans-serif';
+    ctx.fillText('松手状态下点击底部按钮切换区域（带真人走位动画）', W * 0.5, my + 62);
+
+    const cards = [
+      { ico: '🐟', title: '老板室 / 工位（安全存钱点）', desc: '稳健收益 · 休息区暂存款回这里才能落袋！', col: '#10b981' },
+      { ico: '🤝', title: '同事区（挡枪护盾）', desc: '被抓时热心同事主动挡枪，免费免疫 1 次扣心', col: '#ec4899' },
+      { ico: '☕', title: '茶水间（听瓜看穿真假）', desc: '提前标出老板下次是「真回头」还是「假动作」', col: '#f59e0b' },
+      { ico: '🛋️', title: '休息区（高收益暂存袋）', desc: '高倍率收益进暂存袋，抓包清零，需回工位落袋', col: '#38bdf8' }
+    ];
+    cards.forEach(function (c, i) {
+      const y = my + 78 + i * 62;
+      fillRoundRect(ctx, mx + 14, y, mw - 28, 54, 12, 'rgba(30,41,59,0.92)', c.col, 1.3);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif';
+      drawTextEllipsis(ctx, c.ico + ' ' + c.title, mx + 26, y + 22, mw - 52);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '10.5px sans-serif';
+      drawTextEllipsis(ctx, c.desc, mx + 26, y + 42, mw - 52);
+    });
+    const locked = state.popupLockTimer > 0;
+    drawButton(locked ? null : 'dismissZoneTutorial', mx + 22, my + mh - 58, mw - 44, 44, locked ? '请稍候…' : '✅ 我懂了，开始第 2 关！', '#10b981', '#86efac', null, 15);
+  }
+
+  function drawRulesModal(W, H) {
+    const m = drawModalFrame(W, H, '📖 怎么玩 · 职场摸鱼规则书', '按住赚钱 · 松手装忙 · 达标 70% 过关', { fullHeight: true });
+    const blocks = [
+      { title: '1. 核心手势', desc: '按住上方 75% 屏幕 = 摸鱼赚工资；老板红框预警时立刻松手 = 切 Excel 装忙！', col: '#4dff9e' },
+      { title: '2. 四大区域', desc: '工位存钱 / 同事区挡枪 / 茶水间看穿假动作 / 休息区高倍率进暂存袋（回工位落袋）。', col: '#38bdf8' },
+      { title: '3. 星级与反制', desc: '70% 过关(1★) · 100% 达标(2★) · 130% 满星(3★)；连摸 4.5s 触发贪心倍率，预警最后 0.35s 松手触发极限装忙！', col: '#fbbf24' },
+      { title: '4. 午休与大招', desc: '12:00–14:00 零抓包午休降班味；大招攒满可释放【假装蓝屏】或【外卖引走】。', col: '#f472b6' },
+      { title: '5. 合规与健康忠告', desc: '本游戏所有工资、金币与福利均为虚拟积分，不可提现。抵制不良游戏，拒绝盗版游戏，适度游戏益脑。', col: '#94a3b8' }
+    ];
+    blocks.forEach(function (b, i) {
+      const y = m.my + 70 + i * 82;
+      fillRoundRect(ctx, m.mx + 14, y, m.mw - 28, 72, 12, 'rgba(30,41,59,0.92)', b.col, 1.2);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = b.col; ctx.font = 'bold 13px sans-serif';
+      drawTextEllipsis(ctx, b.title, m.mx + 24, y + 22, m.mw - 48);
+      ctx.fillStyle = '#e2e8f0'; ctx.font = '11px sans-serif';
+      ctx.textAlign = 'center';
+      drawWrappedText(ctx, b.desc, W * 0.5, y + 42, m.mw - 48, 16, 2);
+    });
+    drawButton('closeModal', m.mx + 16, m.my + m.mh - 54, m.mw - 32, 42, '返回大厅', '#10b981', '#86efac', null, 15);
   }
 
   // ==================== 被抓漫画分镜定格特写（多行自动换行） ====================
@@ -8905,10 +10320,30 @@ function createRenderer(canvas, layout, wxApi) {
     ctx.fillStyle = '#fecaca'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
     drawTextEllipsis(ctx, cf.bossName, leftX + paneW * 0.5, paneY + paneH - 10, paneW - 22);
 
-    fillRoundRect(ctx, rightX, paneY, paneW, paneH, 14, '#0f172a', '#7dd3fc', 2);
+    const freezeSkinMeta = getSkinMeta(state.activeSkinId);
+    const panicEntry = assets[freezeSkinMeta.panicKey];
+    fillRoundRect(ctx, rightX, paneY, paneW, paneH, 14, '#0c4a6e', '#7dd3fc', 2);
     ctx.save();
     roundRectPath(ctx, rightX + 2, paneY + 2, paneW - 4, paneH - 4, 12); ctx.clip();
-    drawCoverImage(ctx, assets.malou_panic, rightX, paneY, paneW, paneH);
+    if (freezeSkinMeta.id !== 'default' && panicEntry && panicEntry.loaded) {
+      const pGrad = ctx.createLinearGradient(rightX, paneY, rightX, paneY + paneH);
+      pGrad.addColorStop(0, '#0e7490');
+      pGrad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = pGrad;
+      ctx.fillRect(rightX, paneY, paneW, paneH);
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.25)';
+      ctx.lineWidth = 2;
+      for (let li = 0; li < 6; li++) {
+        const ang = (Math.PI * 2 * li) / 6;
+        ctx.beginPath();
+        ctx.moveTo(rightX + paneW * 0.5, paneY + paneH * 0.45);
+        ctx.lineTo(rightX + paneW * 0.5 + Math.cos(ang) * paneW, paneY + paneH * 0.45 + Math.sin(ang) * paneH);
+        ctx.stroke();
+      }
+      drawSpriteBottom(ctx, panicEntry, rightX + paneW * 0.5, paneY + paneH - 14, Math.min(paneW - 4, paneH - 12), false);
+    } else {
+      drawCoverImage(ctx, assets.malou_panic, rightX, paneY, paneW, paneH);
+    }
     ctx.restore();
     fillRoundRect(ctx, rightX + 8, paneY + paneH - 24, paneW - 16, 20, 10, 'rgba(15,23,42,0.88)');
     ctx.fillStyle = '#bae6fd'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
@@ -8973,12 +10408,15 @@ function createRenderer(canvas, layout, wxApi) {
   function drawResultModal(state, storage, W, H) {
     const save = storage.get();
     const lv = LEVELS[state.levelIdx];
-    const starTargets = lv.starTargets || [Math.floor(lv.target * 0.65), lv.target, Math.floor(lv.target * 1.4)];
+    const starTargets = lv.starTargets || [Math.round(lv.target * 0.7), lv.target, Math.round(lv.target * 1.3)];
+    const curSal = Math.floor(state.salary);
     const modalTitle = state.endlessMode
       ? ('🔥 无尽狂飙 · 第' + state.endlessWave + '波')
       : (!state.won
-        ? '📋 约谈结束·未通关'
-        : (state.targetMet ? '🎉 达标转正！18:00 下班！' : ('💼 保底 1★（未达目标 ¥' + lv.target + '）')));
+        ? (state.failedByStarGate
+          ? ('💼 未达 1★ 线（差 ¥' + Math.max(1, starTargets[0] - curSal) + ' 过关）')
+          : '📋 约谈结束·未通关')
+        : (state.targetMet ? '🎉 达标转正！18:00 下班！' : ('✅ 1★ 过关！（未达 2★ 线 ¥' + starTargets[1] + '）')));
 
     const m = drawModalFrame(
       W, H,
@@ -8988,19 +10426,19 @@ function createRenderer(canvas, layout, wxApi) {
     );
 
     ctx.textAlign = 'center';
-    const starText = state.won ? ('★'.repeat(state.stars) + '☆'.repeat(3 - state.stars)) : '☆☆☆ 未通关';
-    ctx.fillStyle = '#facc15'; ctx.font = 'bold 16px sans-serif';
-    ctx.fillText(starText + (state.doubleSalaryUsed ? ' · 🔥已翻倍×2' : ''), W * 0.5, m.my + 72);
+    const starText = state.won ? ('★'.repeat(state.stars) + '☆'.repeat(3 - state.stars)) : '☆☆☆ 未过关';
+    ctx.fillStyle = '#facc15'; ctx.font = 'bold 15px sans-serif';
+    ctx.fillText(starText + (state.doubleSalaryUsed ? ' · 🔥已翻倍×2' : ''), W * 0.5, m.my + 70);
 
-    ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 31px sans-serif';
-    ctx.fillText('¥' + Math.floor(state.salary) + (state.endlessMode ? '' : (' / ¥' + lv.target)), W * 0.5, m.my + 104);
+    ctx.fillStyle = state.won ? '#4dff9e' : '#fca5a5'; ctx.font = 'bold 29px sans-serif';
+    ctx.fillText('¥' + curSal + (state.endlessMode ? '' : (' / ¥' + lv.target)), W * 0.5, m.my + 100);
 
-    // V8 结算页 0.6s 动态星级进度条
-    let boxY = m.my + 112;
+    // 70% / 100% / 130% 动态星级进度条
+    let boxY = m.my + 108;
     if (!state.endlessMode) {
       const animP = easeOutCubic(Math.min(1, (state.resultAnimElapsed || 0.6) / 0.6));
       const maxS = Math.max(starTargets[2], 1);
-      const fillRatio = Math.min(1, (Math.floor(state.salary) * animP) / maxS);
+      const fillRatio = Math.min(1, (curSal * animP) / maxS);
       const barW = m.mw - 36;
       const barX = m.mx + 18;
       fillRoundRect(ctx, barX, boxY, barW, 10, 5, 'rgba(255,255,255,0.12)');
@@ -9009,149 +10447,236 @@ function createRenderer(canvas, layout, wxApi) {
       sGrad.addColorStop(0.65, '#4dff9e');
       sGrad.addColorStop(1, '#facc15');
       fillRoundRect(ctx, barX, boxY, Math.max(6, barW * fillRatio), 10, 5, sGrad);
+      const tickLabels = ['1★过关', '2★达标', '3★'];
       starTargets.forEach(function (stVal, idx) {
         const mxPos = barX + Math.min(1, stVal / maxS) * barW;
-        ctx.fillStyle = state.salary >= stVal ? '#fde047' : '#64748b';
+        ctx.fillStyle = curSal >= stVal ? '#fde047' : '#64748b';
         ctx.fillRect(mxPos - 1, boxY - 2, 2, 14);
-        if (idx === 1) {
-          ctx.font = 'bold 9px sans-serif';
-          ctx.fillText('2★¥' + stVal, mxPos, boxY + 20);
-        }
+        ctx.font = 'bold 9px sans-serif';
+        ctx.fillText(tickLabels[idx], Math.min(barX + barW - 14, Math.max(barX + 16, mxPos)), boxY + 21);
       });
-      boxY += 24;
+      boxY += 25;
     }
 
-    // 差值升星钩子提示条（未翻倍且未满 3 星时显示）
-    if (!state.endlessMode && !state.doubleSalaryUsed && state.stars < 3) {
-      const gap2 = Math.max(0, starTargets[1] - Math.floor(state.salary));
-      const dblSal = Math.floor(state.salary) * 2;
-      const dblStars = dblSal >= starTargets[2] ? 3 : (dblSal >= starTargets[1] ? 2 : 1);
-      const hookText = gap2 > 0
-        ? ('🔥 再摸 ¥' + gap2 + ' 即达标 2★！翻倍后 ¥' + dblSal + ' 直升 ' + dblStars + '★！')
-        : ('🔥 翻倍后 ¥' + dblSal + ' 直接冲刺 ' + dblStars + '★ 满星！');
+    // 差值升星/过关钩子条（被抓满3次失败不显示直升，改为保底双倍金币文案）
+    const dblSal = curSal * 2;
+    const dblStars = dblSal >= starTargets[2] ? 3 : (dblSal >= starTargets[1] ? 2 : (dblSal >= starTargets[0] ? 1 : 0));
+    const closeFailGap = Math.max(0, starTargets[0] - curSal);
+    const isCloseFail = !state.won && state.failedByStarGate && closeFailGap > 0 && closeFailGap <= Math.ceil(starTargets[0] * 0.15);
+    const isCaughtFail = !state.won && !state.failedByStarGate;
+    if (!state.endlessMode && !state.doubleSalaryUsed && (state.stars < 3 || isCloseFail || isCaughtFail)) {
+      let hookText = '';
+      if (isCaughtFail) {
+        hookText = '🔥 被抓 3 次未过关！看视频保住并双倍入账 ¥' + dblSal + ' 金币（不改判过关）';
+      } else if (isCloseFail) {
+        hookText = '🔥 仅差 ¥' + closeFailGap + ' 过关！看视频补齐直接解锁下一关！';
+      } else if (curSal < starTargets[1]) {
+        const gap2 = starTargets[1] - curSal;
+        hookText = '🔥 差 ¥' + gap2 + ' 达 2★！看视频翻倍至 ¥' + dblSal + ' 直升 ' + Math.max(2, dblStars) + '★！';
+      } else {
+        const gap3 = Math.max(1, starTargets[2] - curSal);
+        hookText = '🔥 仅差 ¥' + gap3 + ' 满星！看视频翻倍至 ¥' + dblSal + ' 直升 3★！';
+      }
       fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 22, 11, 'rgba(153,27,27,0.88)', '#fca5a5', 1.1);
-      ctx.fillStyle = '#fef08a'; ctx.font = 'bold 10.5px sans-serif';
+      ctx.fillStyle = '#fef08a'; ctx.font = 'bold 10px sans-serif';
       drawTextEllipsis(ctx, hookText, W * 0.5, boxY + 15, m.mw - 38);
       boxY += 26;
     }
 
-    // 姓名 + 显眼 ✏️ 改名按钮（38px 高 + 四周 8px 容错大热区）
-    const nameW = Math.min(268, m.mw - 32);
-    fillRoundRect(ctx, W * 0.5 - nameW * 0.5, boxY, nameW, 38, 19, 'rgba(15,23,42,0.94)', '#4dff9e', 1.5);
-    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 13px sans-serif';
-    drawTextEllipsis(ctx, '🏷️ ' + state.playerName + ' · ✏️ 点此改名', W * 0.5, boxY + 23.5, nameW - 18);
-    addHit('openNameModal', W * 0.5 - nameW * 0.5 - 8, boxY - 8, nameW + 16, 38 + 16);
-    boxY += 42;
+    // 中部卡 1：摸鱼工资条预览（分享图）+ 下局预告 + 限定皮肤免费试穿快捷栏
+    const skins = typeof storage.getSkinsState === 'function' ? storage.getSkinsState() : [];
+    const activeTrialSkin = state.justActivatedTrialSkin || skins.find(function (s) { return s.onTrial; });
+    const trialCandidate = activeTrialSkin ? null : skins.find(function (s) { return !s.owned && !s.onTrial; });
+    const hasSkinBar = !!(activeTrialSkin || trialCandidate);
+    const card1H = hasSkinBar ? 132 : 88;
+    fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, card1H, 14, 'rgba(30,41,59,0.90)', '#fbbf24', 1.3);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fde68a'; ctx.font = 'bold 11.5px sans-serif';
+    ctx.fillText('📋 摸鱼工资条预览（分享图）', m.mx + 24, boxY + 18);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 10.5px sans-serif';
+    drawTextEllipsis(ctx, (state.titleInfo ? state.titleInfo.title : '带薪摸鱼王') + ' · ' + state.playerName, m.mx + m.mw - 24, boxY + 18, m.mw * 0.48);
 
-    // 动态追赶型 NPC 差值提示
-    const nextRival = typeof storage.getNextRival === 'function' ? storage.getNextRival(state.salary) : null;
-    const rivalLine = nextRival
-      ? ('📈 动态榜：距超越「' + nextRival.name + '(¥' + nextRival.score + ')」仅差 ¥' + nextRival.gap)
-      : '🏆 已登顶本地摸鱼榜第一！';
-    ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 10.5px sans-serif';
-    drawTextEllipsis(ctx, rivalLine, W * 0.5, boxY + 10, m.mw - 28);
-    boxY += 16;
-
-    // 第 1 关首通礼包 / 今日挑战奖金 / 被抓搞笑特写
-    if (state.l1FirstClearGiftJustGranted) {
-      fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 48, 12, 'rgba(180,83,9,0.92)', '#fde047', 1.5);
-      if (assets.prop_gift_box && assets.prop_gift_box.ready) {
-        ctx.drawImage(assets.prop_gift_box.img, m.mx + 22, boxY + 6, 36, 36);
-      }
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#fef08a'; ctx.font = 'bold 12px sans-serif';
-      drawTextEllipsis(ctx, '🎁 新人入职启动金 +¥300 已入账！', m.mx + 64, boxY + 20, m.mw - 86);
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 10.5px sans-serif';
-      drawTextEllipsis(ctx, '点下方【🎒 装备库】立刻免费升防窥膜 Lv.1', m.mx + 64, boxY + 38, m.mw - 86);
-      boxY += 52;
-    } else if (state.challengeRewardJustGranted > 0) {
-      fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 36, 12, 'rgba(180,83,9,0.92)', '#fde047', 1.4);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#fef08a'; ctx.font = 'bold 12px sans-serif';
-      ctx.fillText('🏆 今日挑战首通奖励 +¥' + state.challengeRewardJustGranted + ' 金币已入账！', W * 0.5, boxY + 22);
-      boxY += 40;
-    } else {
-      fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 54, 14, 'rgba(30,41,59,0.9)', '#fbbf24', 1.2);
-      if (state.funnyMoment) {
-        const thumbSize = 40;
-        const tx = m.mx + 22;
-        const ty = boxY + 7;
-        ctx.save();
-        roundRectPath(ctx, tx, ty, thumbSize, thumbSize, 8); ctx.clip();
-        drawCoverImage(ctx, assets[state.funnyMoment.bossAngryKey || 'boss_angry'] || assets.boss_angry, tx, ty, thumbSize, thumbSize);
-        ctx.restore();
-        ctx.save();
-        roundRectPath(ctx, tx + thumbSize + 4, ty, thumbSize, thumbSize, 8); ctx.clip();
-        drawCoverImage(ctx, assets.malou_panic, tx + thumbSize + 4, ty, thumbSize, thumbSize);
-        ctx.restore();
-
-        const textX = tx + thumbSize * 2 + 12;
-        const textMaxW = m.mw - (textX - m.mx) - 20;
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#fde68a'; ctx.font = 'bold 10.5px sans-serif';
-        drawTextEllipsis(ctx, '📸 ' + state.funnyMoment.clockStr + ' · ' + state.funnyMoment.bossName, textX, boxY + 20, textMaxW);
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 10.5px sans-serif';
-        drawTextEllipsis(ctx, state.funnyMoment.quote, textX, boxY + 40, textMaxW);
+    const thumbSize = 46;
+    const tx = m.mx + 24;
+    const ty = boxY + 26;
+    const skinMeta = getSkinMeta(state.activeSkinId);
+    if (state.funnyMoment) {
+      ctx.save();
+      roundRectPath(ctx, tx, ty, thumbSize, thumbSize, 8); ctx.clip();
+      drawCoverImage(ctx, assets[state.funnyMoment.bossAngryKey || 'boss_angry'] || assets.boss_angry, tx, ty, thumbSize, thumbSize);
+      ctx.restore();
+      ctx.save();
+      roundRectPath(ctx, tx + thumbSize + 4, ty, thumbSize, thumbSize, 8); ctx.clip();
+      if (skinMeta.id !== 'default') {
+        const bgPanic = ctx.createLinearGradient(0, ty, 0, ty + thumbSize);
+        bgPanic.addColorStop(0, '#0e7490');
+        bgPanic.addColorStop(1, '#0f172a');
+        ctx.fillStyle = bgPanic;
+        ctx.fillRect(tx + thumbSize + 4, ty, thumbSize, thumbSize);
+        drawSpriteBottom(ctx, assets[skinMeta.panicKey] || assets[skinMeta.slackKey] || assets.malou_panic, tx + thumbSize * 1.5 + 4, ty + thumbSize, thumbSize, false);
       } else {
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 12px sans-serif';
-        ctx.fillText('✨ 本局零被抓！余额 🪙' + Math.floor(save.walletCoins || 0), W * 0.5, boxY + 23);
-        ctx.fillStyle = '#fde68a'; ctx.font = 'bold 10.5px sans-serif';
-        ctx.fillText('🔥 称号：' + (state.titleInfo ? state.titleInfo.title : '带薪摸鱼王'), W * 0.5, boxY + 42);
+        drawCoverImage(ctx, assets.malou_panic, tx + thumbSize + 4, ty, thumbSize, thumbSize);
       }
-      boxY += 58;
+      ctx.restore();
+    } else {
+      ctx.save();
+      roundRectPath(ctx, tx, ty, thumbSize, thumbSize, 8); ctx.clip();
+      if (skinMeta.id !== 'default') {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(tx, ty, thumbSize, thumbSize);
+        drawSpriteBottom(ctx, assets[skinMeta.lobbyKey || skinMeta.slackKey] || assets.char_malou_slack, tx + thumbSize * 0.5, ty + thumbSize, thumbSize, false);
+      } else {
+        drawCoverImage(ctx, assets.malou_slack, tx, ty, thumbSize, thumbSize);
+      }
+      ctx.restore();
+      ctx.save();
+      roundRectPath(ctx, tx + thumbSize + 4, ty, thumbSize, thumbSize, 8); ctx.clip();
+      if (skinMeta.id !== 'default') {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(tx + thumbSize + 4, ty, thumbSize, thumbSize);
+        drawSpriteBottom(ctx, assets[skinMeta.runKey] || assets[skinMeta.workKey] || assets.char_malou_slack, tx + thumbSize * 1.5 + 4, ty + thumbSize, thumbSize, false);
+      } else {
+        drawSpriteBottom(ctx, assets.char_malou_offwork || assets.char_malou_slack, tx + thumbSize * 1.5 + 4, ty + thumbSize, thumbSize, false);
+      }
+      ctx.restore();
+    }
+    if ((state.activeSkinId && state.activeSkinId !== 'default') || activeTrialSkin) {
+      const wmText = activeTrialSkin
+        ? '✨限定试用'
+        : (skinMeta.id === 'skin_suit' ? '✨西装限定' : (skinMeta.id === 'skin_coder' ? '✨极客限定' : '✨联动限定'));
+      fillRoundRect(ctx, tx + thumbSize * 2 - 46, ty - 2, 56, 15, 7.5, '#d97706', '#fef08a', 1);
+      ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 8.5px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(wmText, tx + thumbSize * 2 - 18, ty + 8.5);
     }
 
-    if (lv.id === 1 && state.won && !state.endlessMode && !state.dailyChallengeActive) {
-      fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 30, 10, 'rgba(6,78,59,0.9)', '#4dff9e', 1.2);
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 10.5px sans-serif';
-      drawTextEllipsis(ctx, '🔓 第2关已解锁：4大摸鱼区真人走位 · 12:00真午休 · 3位活人同事', W * 0.5, boxY + 19, m.mw - 38);
-      boxY += 34;
-    }
+    const textX = tx + thumbSize * 2 + 12;
+    const textMaxW = m.mw - (textX - m.mx) - 22;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11px sans-serif';
+    drawTextEllipsis(
+      ctx,
+      state.funnyMoment
+        ? (state.funnyMoment.clockStr + ' · 被' + state.funnyMoment.bossName + '盯上')
+        : ('✨ 零被抓 · 极限装忙 ' + (state.clutchCount || 0) + '次 · 聊天 ' + (state.npcChatCount || 0) + '次'),
+      textX, boxY + 40, textMaxW
+    );
+    ctx.fillStyle = '#cbd5e1'; ctx.font = '10.5px sans-serif';
+    drawTextEllipsis(
+      ctx,
+      state.funnyMoment ? state.funnyMoment.quote : ('🪙 钱包 ¥' + Math.floor(save.walletCoins || 0) + ' · 积分 +' + (state.pointsEarned || 0)),
+      textX, boxY + 56, textMaxW
+    );
+    const nextLv = LEVELS[Math.min(LEVELS.length - 1, state.levelIdx + 1)];
+    ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 10px sans-serif';
+    drawTextEllipsis(
+      ctx,
+      state.levelIdx < LEVELS.length - 1 ? ('▸ 下局预告：第' + nextLv.id + '关 ' + nextLv.name + '（' + nextLv.bossName + '）') : '▸ 已通关全部 10 关！可挑战无尽狂飙',
+      textX, boxY + 72, textMaxW
+    );
 
-    // 底部按钮组贴底对齐，中间自动拉伸填入「🏅 本局摸鱼战绩明细」，消灭底部空白
+    if (activeTrialSkin) {
+      const skinBarY = boxY + 82;
+      fillRoundRect(ctx, m.mx + 22, skinBarY, m.mw - 44, 42, 12, 'rgba(6,78,59,0.90)', '#4dff9e', 1.4);
+      ctx.textAlign = 'center'; ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 11.5px sans-serif';
+      drawTextEllipsis(ctx, '✅ ' + activeTrialSkin.ico + activeTrialSkin.name + ' 试用已激活（下局生效）', W * 0.5, skinBarY + 25, m.mw - 60);
+    } else if (trialCandidate) {
+      const skinBarY = boxY + 82;
+      fillRoundRect(ctx, m.mx + 22, skinBarY, m.mw - 44, 42, 12, 'rgba(15,23,42,0.90)', 'rgba(253,224,71,0.55)', 1.2);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#fef3c7'; ctx.font = 'bold 11px sans-serif';
+      drawTextEllipsis(ctx, trialCandidate.ico + ' ' + trialCandidate.name + '（试穿局带限定水印）', m.mx + 32, skinBarY + 25, m.mw - 158);
+      fillRoundRect(ctx, m.mx + m.mw - 116, skinBarY + 7, 86, 28, 14, '#d97706', '#fef08a', 1.2);
+      ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('🎬 免费试穿', m.mx + m.mw - 73, skinBarY + 25);
+      addHit('trySkinFromResult', m.mx + 22, skinBarY, m.mw - 44, 42, trialCandidate.id);
+    }
+    boxY += card1H + 6;
+
+    // 底部按钮与合规双行小字布局计算（底部 4 图标按钮上移 10px 留出呼吸间距）
     const botPad = m.my + m.mh - 14;
-    const fy = botPad - 48;
+    const footerNoticeY = botPad - 12;
+    const fy = footerNoticeY - 66;
     const by = fy - 102;
-    const statY = boxY + 2;
-    const statH = by - statY - 8;
-    if (statH >= 40) {
-      fillRoundRect(ctx, m.mx + 14, statY, m.mw - 28, statH, 14, 'rgba(15,23,42,0.78)', 'rgba(56,189,248,0.38)', 1.1);
+    const card2H = by - boxY - 8;
+    if (card2H >= 64) {
+      const codexState = typeof storage.getSlackCodexState === 'function' ? storage.getSlackCodexState() : { count: 0, total: 18, bonusPct: 0 };
+      const dailyState = storage.getDailyTasks();
+      const doneCnt = (dailyState.tasks || []).filter(function (t) { return t.done; }).length;
+      fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, card2H, 14, 'rgba(15,23,42,0.82)', 'rgba(56,189,248,0.40)', 1.2);
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 10.5px sans-serif';
-      ctx.fillText('🏅 本局摸鱼战绩明细', W * 0.5, statY + 17);
-      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 11.5px sans-serif';
+      ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 11px sans-serif';
       drawTextEllipsis(
         ctx,
-        '🎬 极限装忙 ' + (state.clutchCount || 0) + '次 · 💬 聊天 ' + (state.npcChatCount || 0) + '次 · 🎁 彩蛋 ' + (state.eggClaimCount || 0) + '个',
-        W * 0.5,
-        statY + (statH >= 60 ? 36 : 33),
-        m.mw - 44
+        '📖 图鉴 ' + codexState.count + '/' + codexState.total + ' (+' + codexState.bonusPct + '%工资) · 📋 今日任务 ' + doneCnt + '/3',
+        W * 0.5, boxY + 18, m.mw - 42
       );
-      if (statH >= 60) {
+      if (card2H >= 90) {
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#94a3b8'; ctx.font = '10px sans-serif';
+        ctx.fillText('🏆 本地趣味榜前三（含 NPC 同事 · ' + GAME_META.bottomPenaltyCopy + '）', m.mx + 24, boxY + 34);
+        const top3 = storage.getLeaderboard().slice(0, 3);
+        top3.forEach(function (r, idx) {
+          const ry = boxY + 50 + idx * 17;
+          if (ry > boxY + card2H - 6) return;
+          ctx.textAlign = 'left';
+          ctx.fillStyle = r.isPlayer ? '#4dff9e' : '#e2e8f0';
+          ctx.font = r.isPlayer ? 'bold 11px sans-serif' : '10.5px sans-serif';
+          drawTextEllipsis(ctx, (idx + 1) + '. ' + r.name + (r.isPlayer ? ' (你)' : ' (NPC)'), m.mx + 24, ry, m.mw - 120);
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#fde047'; ctx.font = 'bold 11px sans-serif';
+          ctx.fillText('¥' + r.score, m.mx + m.mw - 24, ry);
+        });
+        if (card2H >= 134) {
+          const sepY = boxY + 94;
+          ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(m.mx + 24, sepY); ctx.lineTo(m.mx + m.mw - 24, sepY); ctx.stroke();
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 10.5px sans-serif';
+          drawTextEllipsis(
+            ctx,
+            '📊 本局战绩：极限装忙 ' + (state.clutchCount || 0) + '次 · 聊天 ' + (state.npcChatCount || 0) + '次 · 彩蛋 ' + (state.eggClaimCount || 0) + '个',
+            W * 0.5, sepY + 16, m.mw - 42
+          );
+          ctx.fillStyle = '#fde68a'; ctx.font = 'bold 10.5px sans-serif';
+          drawTextEllipsis(
+            ctx,
+            '🪙 入账 +¥' + Math.floor(state.lastRunCoinsEarned || state.salary) + '（钱包 ¥' + Math.floor(save.walletCoins || 0) + '）',
+            W * 0.5, sepY + 32, m.mw - 42
+          );
+        }
+      } else {
+        ctx.textAlign = 'center';
         ctx.fillStyle = '#fde68a'; ctx.font = 'bold 10.5px sans-serif';
         drawTextEllipsis(
           ctx,
-          '🪙 入账 +¥' + Math.floor(state.lastRunCoinsEarned || state.salary) + ' · 钱包 ¥' + Math.floor(save.walletCoins || 0) + ' · 倍率封顶 ' + (CONFIG.maxSalaryMult || 3.5).toFixed(1) + 'x',
-          W * 0.5,
-          statY + 53,
-          m.mw - 44
+          '🪙 入账 +¥' + Math.floor(state.lastRunCoinsEarned || state.salary) + ' · 钱包 ¥' + Math.floor(save.walletCoins || 0),
+          W * 0.5, boxY + 42, m.mw - 40
         );
       }
     }
 
-    // 主按钮：看视频工资翻倍（全宽高亮钩子）+ 下一关/重玩
-    const dblSalBtn = Math.floor(state.salary) * 2;
-    const dblStarBtn = dblSalBtn >= starTargets[2] ? 3 : (dblSalBtn >= starTargets[1] ? 2 : 1);
-    drawButton(
-      state.doubleSalaryUsed ? null : 'doubleSalaryAd',
-      m.mx + 14, by, m.mw - 28, 48,
-      state.doubleSalaryUsed ? '✅ 已翻倍 ×2' : ('🎬 看视频工资翻倍 → ¥' + dblSalBtn + '（直升 ' + dblStarBtn + '★）'),
-      state.doubleSalaryUsed ? '#475569' : '#d97706',
-      state.doubleSalaryUsed ? '#94a3b8' : '#fef08a',
-      null, 14
-    );
+    // 三态智能金色广告主按钮（3★ 绝不出现「直升 3★」，被抓 3 次失败绝不改判过关）
+    let adBtnText = '';
+    if (state.doubleSalaryUsed) {
+      adBtnText = '✅ 已领取翻倍奖励';
+    } else if (isCaughtFail) {
+      adBtnText = '看视频保住并双倍入账 ¥' + dblSal + ' 金币（不改判过关）';
+    } else if (isCloseFail) {
+      adBtnText = '看视频补齐 ¥' + closeFailGap + '，直接过关！';
+    } else if (state.stars >= 3) {
+      adBtnText = '看视频金币翻倍 +¥' + curSal + '（冲榜）';
+    } else if (dblStars > state.stars) {
+      adBtnText = '看视频 ¥' + curSal + '→¥' + dblSal + '，直升 ' + dblStars + '★！';
+    } else {
+      adBtnText = '看视频 ¥' + curSal + '→¥' + dblSal + '，冲刺高星！';
+    }
+
+    if (state.doubleSalaryUsed) {
+      drawButton(null, m.mx + 14, by, m.mw - 28, 48, adBtnText, '#475569', '#94a3b8', null, 14);
+    } else {
+      drawAdPillButton('doubleSalaryAd', m.mx + 14, by, m.mw - 28, 48, adBtnText, '#d97706', '#fef08a', null, 13.5);
+    }
 
     const hw = (m.mw - 36) * 0.5;
     if (state.endlessMode) {
@@ -9175,19 +10700,25 @@ function createRenderer(canvas, layout, wxApi) {
     ];
     footIcons.forEach(function (item, idx) {
       const ix = m.mx + 14 + idx * (iw + iconGap);
-      fillRoundRect(ctx, ix, fy, iw, 48, 12, 'rgba(30,41,59,0.92)', 'rgba(255,255,255,0.16)', 1.2);
+      fillRoundRect(ctx, ix, fy, iw, 46, 12, 'rgba(30,41,59,0.92)', 'rgba(255,255,255,0.16)', 1.2);
       ctx.textAlign = 'center';
-      ctx.font = '16px sans-serif'; ctx.fillText(item.ico, ix + iw * 0.5, fy + 22);
+      ctx.font = '15px sans-serif'; ctx.fillText(item.ico, ix + iw * 0.5, fy + 21);
       ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 10px sans-serif';
-      ctx.fillText(item.label, ix + iw * 0.5, fy + 40);
+      ctx.fillText(item.label, ix + iw * 0.5, fy + 38);
       if (item.badge) {
         const bBob = Math.sin(state.totalTime * 6) * 2;
         fillRoundRect(ctx, ix + iw - 42, fy - 7 + bBob, 44, 15, 7.5, '#dc2626', '#fde047', 1.1);
         ctx.fillStyle = '#fef08a'; ctx.font = 'bold 8.5px sans-serif';
         ctx.fillText(item.badge, ix + iw - 20, fy + 3.5 + bBob);
       }
-      addHit(item.id, ix, fy, iw, 48);
+      addHit(item.id, ix, fy, iw, 46);
     });
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(148,163,184,0.82)'; ctx.font = '9px sans-serif';
+    ctx.fillText('本游戏工资与福利均为虚拟积分，不可提现 · v' + GAME_META.version, W * 0.5, footerNoticeY - 4);
+    ctx.fillStyle = 'rgba(148,163,184,0.68)'; ctx.font = '8.5px sans-serif';
+    ctx.fillText('健康游戏忠告：抵制不良游戏，拒绝盗版游戏，适度游戏益脑', W * 0.5, footerNoticeY + 8);
   }
 
   function drawNameModal(state, W, H) {
@@ -9388,15 +10919,22 @@ function createRenderer(canvas, layout, wxApi) {
         ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11.5px sans-serif';
         drawTextEllipsis(ctx, r7.claimed ? '✅ 西装吗喽已永久解锁' : '免费送「西装吗喽」皮肤', rx + rw * 0.5, row2Y + 80, rw - 12);
       }
-      const ctaY = row2Y + 114;
+      const ctaY = row2Y + 110;
+      const btnH = checkin.canClaim ? 44 : 48;
       drawButton(
         checkin.canClaim ? 'claimCheckin' : null,
-        m.mx + 20, ctaY, m.mw - 40, 48,
+        m.mx + 20, ctaY, m.mw - 40, btnH,
         checkin.canClaim ? '🎁 立即打卡领今日奖励！' : (checkin.count >= 7 ? '🎉 7天打卡已全部圆满完成' : '✅ 今日已打卡，明天继续！'),
-        checkin.canClaim ? '#d97706' : '#334155',
-        checkin.canClaim ? '#fef08a' : '#64748b',
+        checkin.canClaim ? '#059669' : '#334155',
+        checkin.canClaim ? '#86efac' : '#64748b',
         null, 15
       );
+      if (checkin.canClaim) {
+        const canDbl = typeof storage.canUseDailyAd !== 'function' || storage.canUseDailyAd('checkinDouble');
+        if (canDbl) {
+          drawAdPillButton('claimCheckinDoubleAd', m.mx + 20, ctaY + 52, m.mw - 40, 46, '看视频双倍领取今日福利', '#d97706', '#fef08a', null, 14);
+        }
+      }
     } else {
       const ch = chInfo.challenge;
       if (ch) {
@@ -9410,7 +10948,10 @@ function createRenderer(canvas, layout, wxApi) {
         ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 12.5px sans-serif';
         ctx.fillText(chInfo.clearedToday ? '✅ 今日挑战首通奖励 +¥400 已领' : '🎁 今日首次通关额外奖励 +¥400 金币', W * 0.5, bodyY + 137);
 
-        drawButton('startDailyChallenge', m.mx + 20, bodyY + 190, m.mw - 40, 50, '🚀 立即接受今日挑战！', '#dc2626', '#fef08a', null, 15);
+        drawButton('startDailyChallenge', m.mx + 20, bodyY + 186, m.mw - 40, 48, '🚀 立即接受今日挑战！', '#dc2626', '#fef08a', null, 15);
+        if (typeof storage.canUseDailyAd !== 'function' || storage.canUseDailyAd('challengeAd')) {
+          drawAdPillButton('retryChallengeAd', m.mx + 20, bodyY + 244, m.mw - 40, 46, '看视频再战今日挑战（不扣次数）', '#d97706', '#fef08a', null, 13.5);
+        }
       }
     }
     drawButton('closeModal', m.mx + 16, m.my + m.mh - 54, m.mw - 32, 42, '返回大厅', '#334155');
@@ -9425,7 +10966,7 @@ function createRenderer(canvas, layout, wxApi) {
     const m = drawModalFrame(
       W, H,
       '👑 皮肤 · 称号 · 职场图鉴',
-      '皮肤免费试用/第7天永久送 · 图鉴加成 +' + codex.bonusPct + '% 全局工资',
+      '换装立刻更换大厅与局内角色形象 · 图鉴 +' + codex.bonusPct + '% 工资',
       { fullHeight: true }
     );
 
@@ -9446,20 +10987,96 @@ function createRenderer(canvas, layout, wxApi) {
     const bodyY = tabY + 44;
     const colW = (m.mw - 36) * 0.5;
     if (tab === 'skins') {
+      const availH = (m.my + m.mh - 56) - bodyY;
+      const stageH = Math.min(182, Math.max(146, Math.floor(availH * 0.36)));
+      const activeSkin = skins.find(function (s) { return s.equipped; }) || skins[0];
+      const pose = state.wardrobePreviewPose === 'work' ? 'work' : 'slack';
+      const previewEntry = pose === 'work'
+        ? (assets[activeSkin.workKey] || assets.char_malou_work)
+        : (assets[activeSkin.slackKey] || assets[activeSkin.lobbyKey] || assets.char_malou_slack);
+
+      // 上半部：实时聚光灯真人预览台
+      fillRoundRect(ctx, m.mx + 14, bodyY, m.mw - 28, stageH, 16, 'rgba(15,23,42,0.92)', '#facc15', 1.6);
+      const spotR = Math.min(62, Math.floor(stageH * 0.37));
+      const spotCx = m.mx + 26 + spotR;
+      const spotCy = bodyY + stageH * 0.5;
+      ctx.save();
+      const spotGrad = ctx.createRadialGradient(spotCx, spotCy, 8, spotCx, spotCy, spotR);
+      spotGrad.addColorStop(0, '#fde047');
+      spotGrad.addColorStop(0.65, '#f59e0b');
+      spotGrad.addColorStop(1, '#b45309');
+      ctx.fillStyle = spotGrad;
+      ctx.beginPath();
+      ctx.arc(spotCx, spotCy, spotR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(spotCx, spotCy, spotR - 1, 0, Math.PI * 2);
+      ctx.clip();
+      const heroSz = Math.min(132, Math.floor(stageH * 0.76));
+      const breathY = Math.sin(state.totalTime * 3.0) * 2;
+      drawSpriteBottom(ctx, previewEntry, spotCx, spotCy + heroSz * 0.52 + breathY, heroSz, false);
+      ctx.restore();
+
+      const rx = spotCx + spotR + 14;
+      const rw = (m.mx + m.mw - 26) - rx;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#fde047'; ctx.font = 'bold 15px sans-serif';
+      drawTextEllipsis(ctx, activeSkin.ico + ' ' + activeSkin.name, rx, bodyY + 30, rw);
+
+      const pillText = (activeSkin.onTrial && !activeSkin.owned) ? '✨ 限时试用预览中' : '✅ 当前穿戴预览中';
+      fillRoundRect(ctx, rx, bodyY + 40, Math.min(rw, 134), 22, 11, 'rgba(6,78,59,0.88)', '#4dff9e', 1.1);
+      ctx.textAlign = 'center'; ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 10.5px sans-serif';
+      ctx.fillText(pillText, rx + Math.min(rw, 134) * 0.5, bodyY + 54.5);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '10.5px sans-serif';
+      drawTextEllipsis(ctx, '专属装忙/摸鱼双姿态（' + (pose === 'work' ? '装忙中' : '摸鱼中') + '）', rx, bodyY + 80, rw);
+      ctx.fillStyle = '#94a3b8'; ctx.font = '10px sans-serif';
+      drawTextEllipsis(ctx, activeSkin.perkTag || activeSkin.desc, rx, bodyY + 97, rw);
+
+      drawButton('toggleWardrobePose', rx, bodyY + stageH - 42, Math.max(120, rw), 32, '🔄 切换摸鱼/装忙姿态', '#2563eb', '#93c5fd', null, 11);
+
+      // 下半部：2×2 真头像皮肤卡（铺满剩余空间）
+      const gridTop = bodyY + stageH + 10;
+      const cardH = Math.max(124, Math.floor((availH - stageH - 18) / 2));
+      const avSz = Math.min(72, Math.max(52, Math.floor(cardH * 0.42)));
       skins.forEach(function (sk, i) {
         const col = i % 2;
         const row = Math.floor(i / 2);
         const x = m.mx + 14 + col * (colW + 8);
-        const y = bodyY + row * 102;
-        fillRoundRect(ctx, x, y, colW, 92, 12, sk.equipped ? 'rgba(16,185,129,0.24)' : 'rgba(30,41,59,0.9)', sk.equipped ? '#4dff9e' : 'rgba(255,255,255,0.14)', 1.3);
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 13px sans-serif';
-        drawTextEllipsis(ctx, sk.ico + ' ' + sk.name, x + 10, y + 24, colW - 20);
-        ctx.fillStyle = '#94a3b8'; ctx.font = '10px sans-serif';
-        drawTextEllipsis(ctx, sk.desc, x + 10, y + 44, colW - 20);
-        const btnText = sk.equipped ? '✅ 使用中' : (sk.owned ? '穿戴' : '🎬 试用1局');
-        const btnBg = sk.equipped ? '#059669' : (sk.owned ? '#2563eb' : '#d97706');
-        drawButton(sk.owned ? 'equipSkin' : 'trySkinAd', x + 10, y + 54, colW - 20, 28, btnText, btnBg, null, sk.id, 11);
+        const y = gridTop + row * (cardH + 8);
+        const bgCol = sk.equipped ? 'rgba(16,185,129,0.88)' : 'rgba(30,41,59,0.92)';
+        const borderCol = sk.equipped ? '#4dff9e' : 'rgba(148,163,184,0.32)';
+        fillRoundRect(ctx, x, y, colW, cardH, 14, bgCol, borderCol, sk.equipped ? 1.8 : 1.2);
+
+        const avX = x + (colW - avSz) * 0.5;
+        const avY = y + 10;
+        fillRoundRect(ctx, avX, avY, avSz, avSz, 12, 'rgba(15,23,42,0.88)', sk.equipped ? '#a7f3d0' : 'rgba(255,255,255,0.16)', 1.2);
+        ctx.save();
+        roundRectPath(ctx, avX + 1, avY + 1, avSz - 2, avSz - 2, 11);
+        ctx.clip();
+        drawSpriteBottom(ctx, assets[sk.lobbyKey || sk.slackKey] || assets.char_malou_slack, avX + avSz * 0.5, avY + avSz - 1, avSz - 2, false);
+        ctx.restore();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12.5px sans-serif';
+        drawTextEllipsis(ctx, sk.name, x + colW * 0.5, avY + avSz + 18, colW - 14);
+        ctx.fillStyle = sk.equipped ? '#d1fae5' : '#94a3b8'; ctx.font = '10px sans-serif';
+        drawTextEllipsis(ctx, sk.desc, x + colW * 0.5, avY + avSz + 33, colW - 14);
+
+        const btnX = x + 10;
+        const btnW = colW - 20;
+        const btnY = y + cardH - 38;
+        if (sk.equipped) {
+          drawButton('equipSkin', btnX, btnY, btnW, 30, '✅ 使用中', 'rgba(6,78,59,0.55)', '#a7f3d0', sk.id, 11.5);
+        } else if (sk.owned || sk.onTrial) {
+          drawButton('equipSkin', btnX, btnY, btnW, 30, (sk.onTrial && !sk.owned) ? '穿戴(试用)' : '穿戴', '#2563eb', '#93c5fd', sk.id, 11.5);
+        } else {
+          drawAdPillButton('trySkinAd', btnX, btnY, btnW, 30, '试用1局', '#d97706', '#fef08a', sk.id, 11.5);
+        }
       });
     } else if (tab === 'titles') {
       titles.forEach(function (t, i) {
@@ -9564,7 +11181,7 @@ function createRenderer(canvas, layout, wxApi) {
 
   function drawRankModal(state, storage, W, H) {
     const rows = storage.getLeaderboard().slice(0, 8);
-    const m = drawModalFrame(W, H, '🏆 职场摸鱼排行榜', '⚠️ 友情提示：' + GAME_META.bottomPenaltyCopy + ' · 花名：' + state.playerName);
+    const m = drawModalFrame(W, H, '🏆 本地趣味同事榜（含 NPC）', '⚠️ ' + GAME_META.bottomPenaltyCopy + ' · 花名：' + state.playerName);
     rows.forEach(function (r, i) {
       const y = m.my + 72 + i * 44;
       fillRoundRect(ctx, m.mx + 14, y, m.mw - 28, 38, 10, r.isPlayer ? 'rgba(16,185,129,0.28)' : 'rgba(30,41,59,0.8)', r.isPlayer ? '#4dff9e' : 'rgba(255,255,255,0.1)', 1.2);
@@ -9684,6 +11301,7 @@ function createRenderer(canvas, layout, wxApi) {
 
   function render(state, storage) {
     hitRects = [];
+    preloadLevelAssets(state.levelIdx || 0);
     const W = layout.width;
     const H = layout.height;
     const lv = LEVELS[state.levelIdx];
@@ -9710,7 +11328,6 @@ function createRenderer(canvas, layout, wxApi) {
       drawZoneProps(state, lv, W, playH, sceneInfo.sceneCfg);
       drawPlayer(state, W, playH, sceneInfo.sceneCfg);
     }
-    drawFloatTips(state, W, H);
 
     if (state.phase === 'PLAYING' || state.phase === 'CATCH_FREEZE' || state.phase === 'REVIVE_PROMPT' || state.phase === 'NPC_CHAT' || state.phase === 'LUNCH_CHOICE') {
       drawInGameHUD(state, storage, lv, W, H, playH, stageTop);
@@ -9718,8 +11335,14 @@ function createRenderer(canvas, layout, wxApi) {
 
     if (state.phase === 'MENU') {
       drawMenuOverlay(state, storage, W, H);
-    } else if (state.phase === 'BUFF_MODAL') {
+    } else if (state.phase === 'BUFF_MODAL' || state.phase === 'PRE_RUN_BUFF') {
       drawOpeningBuffModal(state, W, H);
+    } else if (state.phase === 'ZONE_TUTORIAL') {
+      drawZoneTutorialModal(state, W, H);
+    } else if (state.phase === 'RULES') {
+      drawRulesModal(W, H);
+    } else if (state.phase === 'COMBO_SAVE_PROMPT') {
+      drawComboSaveModal(state, W, H);
     } else if (state.phase === 'OFFWORK_ANIM') {
       drawOffworkAnimOverlay(state, lv, W, H, playH);
     } else if (state.phase === 'NPC_CHAT') {
@@ -9756,6 +11379,8 @@ function createRenderer(canvas, layout, wxApi) {
       drawShopFallbackModal(storage, W, H);
     }
 
+    drawFloatTips(state, W, H);
+
     if (state.mockAd && state.mockAd.active) {
       drawMockAdOverlay(state.mockAd, W, H);
     }
@@ -9777,16 +11402,19 @@ function createRenderer(canvas, layout, wxApi) {
       ctx.restore();
     }
 
+    // V9 图鉴解锁 Toast 避让顶部 HUD：局内渲染于底部安全槽，非局内渲染于底栏上方
     if (state.codexToast && state.codexToast.entry) {
       const ct = state.codexToast;
       const el = ct.elapsed || 0;
       const dur = ct.dur || 2.8;
-      const targetY = layout.safeTop + 6;
+      const inPlayPhase = state.phase === 'PLAYING' || state.phase === 'CATCH_FREEZE' || state.phase === 'OFFWORK_ANIM';
+      const targetY = inPlayPhase ? (playH - 54) : (H - layout.safeBottom - 62);
+      const hiddenY = H + 20;
       let ty = targetY;
       if (el < 0.35) {
-        ty = -54 + (targetY - (-54)) * easeOutBack(el / 0.35);
+        ty = hiddenY + (targetY - hiddenY) * easeOutBack(el / 0.35);
       } else if (el > dur - 0.40) {
-        ty = targetY + (-54 - targetY) * easeInCubic((el - (dur - 0.40)) / 0.40);
+        ty = targetY + (hiddenY - targetY) * easeInCubic((el - (dur - 0.40)) / 0.40);
       }
       const tw = Math.min(312, W - 28);
       const tx = (W - tw) * 0.5;
@@ -9809,7 +11437,7 @@ function createRenderer(canvas, layout, wxApi) {
         ctx.fill();
         ctx.restore();
       }
-      if (assets.prop_codex_badge && assets.prop_codex_badge.ready) {
+      if (assets.prop_codex_badge && assets.prop_codex_badge.loaded) {
         ctx.drawImage(assets.prop_codex_badge.img, tx + 10, ty + 7, 30, 30);
       }
       ctx.textAlign = 'left';
@@ -9988,7 +11616,16 @@ function bootMiniGame(wxApi, rafFn) {
   function handleButtonHit(hit) {
     const s = engine.state;
     if (hit.id === 'cancelMockAd') { adManager.cancelMock(); return true; }
-    if (hit.id === 'startGame') { engine.startLevel(s.levelIdx); return true; }
+    if (hit.id === 'startGame') { engine.openPreRunBuffOrStart(s.levelIdx); return true; }
+    if (hit.id === 'startGameDirect') { engine.startLevel(s.levelIdx); return true; }
+    if (hit.id === 'openRulesModal') { s.returnPhase = s.phase; s.phase = 'RULES'; return true; }
+    if (hit.id === 'dismissZoneTutorial') { return engine.dismissZoneTutorial(); }
+    if (hit.id === 'acceptComboSaveAd') { engine.acceptComboSaveAd(); return true; }
+    if (hit.id === 'declineComboSave') { engine.declineComboSave(); return true; }
+    if (hit.id === 'lunchAllInAd') { engine.chooseLunchAllInAd(); return true; }
+    if (hit.id === 'trySkinFromResult') { engine.requestSkinTrialAd(hit.data); return true; }
+    if (hit.id === 'claimCheckinDoubleAd') { engine.claimDailyCheckinDoubleAd(); return true; }
+    if (hit.id === 'retryChallengeAd') { engine.retryChallengeAd(); return true; }
     if (hit.id === 'prevLevel') { engine.selectLevelDelta(-1); return true; }
     if (hit.id === 'nextLevelSelect') { engine.selectLevelDelta(1); return true; }
     if (hit.id === 'openNameModal') { engine.openNameModal(s.phase); return true; }
@@ -10035,6 +11672,7 @@ function bootMiniGame(wxApi, rafFn) {
     if (hit.id === 'clearOpeningBuff') { engine.clearOpeningBuff(); return true; }
     if (hit.id === 'trySkinAd') { engine.requestSkinTrialAd(hit.data); return true; }
     if (hit.id === 'equipSkin') { engine.equipSkin(hit.data); return true; }
+    if (hit.id === 'toggleWardrobePose') { return engine.toggleWardrobePose(); }
     if (hit.id === 'selectTitle') { engine.selectTitle(hit.data); return true; }
     if (hit.id === 'pause') { s.phase = 'PAUSED'; holdingAction = false; engine.setPressing(false); return true; }
     if (hit.id === 'resume') { s.phase = 'PLAYING'; return true; }
@@ -10047,6 +11685,7 @@ function bootMiniGame(wxApi, rafFn) {
     if (hit.id === 'toMenu') {
       adManager.hideBanner();
       s.phase = 'MENU';
+      if (typeof engine.syncSkinFromStorage === 'function') engine.syncSkinFromStorage();
       holdingAction = false;
       engine.setPressing(false);
       return true;
@@ -10101,12 +11740,15 @@ function bootMiniGame(wxApi, rafFn) {
     }
 
     // 0.6~0.7 秒防误触输入锁：刚弹出的选择框需要全新触摸且解锁后才响应
-    if ((engine.state.phase === 'ROGUE' || engine.state.phase === 'REVIVE_PROMPT' || engine.state.phase === 'NPC_CHAT' || engine.state.phase === 'ULT_MODAL' || engine.state.phase === 'LUNCH_CHOICE') && engine.state.popupLockTimer > 0) {
+    if ((engine.state.phase === 'ROGUE' || engine.state.phase === 'REVIVE_PROMPT' || engine.state.phase === 'COMBO_SAVE_PROMPT' || engine.state.phase === 'ZONE_TUTORIAL' || engine.state.phase === 'NPC_CHAT' || engine.state.phase === 'ULT_MODAL' || engine.state.phase === 'LUNCH_CHOICE') && engine.state.popupLockTimer > 0) {
       holdingAction = false;
       return;
     }
 
     if (engine.state.phase === 'PLAYING') {
+      if (engine.state.l1IntroOverlay) {
+        engine.dismissL1Intro();
+      }
       if (hit && hit.id === 'zone') {
         // 全新点击直接切区（自动释放装忙），长按拖入下 25% 仅走 onTouchMove 依然防误触
         holdingAction = false;
@@ -10166,7 +11808,7 @@ function bootMiniGame(wxApi, rafFn) {
     });
   }
 
-  // 切后台自动暂停，保护玩家不被白白抓包
+  // 切后台自动暂停，保护玩家不被白白抓包；切回与音频中断恢复自动续播 BGM
   if (typeof api.onHide === 'function') {
     api.onHide(function () {
       audioManager.stopBgm(false);
@@ -10174,6 +11816,20 @@ function bootMiniGame(wxApi, rafFn) {
         engine.state.phase = 'PAUSED';
         holdingAction = false;
         engine.setPressing(false);
+      }
+    });
+  }
+  if (typeof api.onShow === 'function') {
+    api.onShow(function () {
+      if (typeof audioManager.resumeFromInterruption === 'function') {
+        audioManager.resumeFromInterruption();
+      }
+    });
+  }
+  if (typeof api.onAudioInterruptionEnd === 'function') {
+    api.onAudioInterruptionEnd(function () {
+      if (typeof audioManager.resumeFromInterruption === 'function') {
+        audioManager.resumeFromInterruption();
       }
     });
   }
@@ -10238,11 +11894,12 @@ function bootMiniGame(wxApi, rafFn) {
 }
 
 // 微信真机与开发者工具直接运行时自动启动；Node 无头测试时可导入 bootMiniGame
+let _bootedInstance = null;
 if (typeof wx !== 'undefined' && typeof wx.createCanvas === 'function') {
-  bootMiniGame(wx, requestAnimationFrame);
+  _bootedInstance = bootMiniGame(wx, requestAnimationFrame);
 }
 
-module.exports = { bootMiniGame };
+module.exports = { bootMiniGame, getBootedInstance: function () { return _bootedInstance; } };
 
   }
 };

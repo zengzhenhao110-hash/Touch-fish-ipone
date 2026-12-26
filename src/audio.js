@@ -16,6 +16,9 @@ const SFX_PATHS = {
   lunchBell: 'assets/sfx/sfx_lunch_bell.wav',
   codexUnlock: 'assets/sfx/sfx_codex_unlock.wav',
   checkinReward: 'assets/sfx/sfx_checkin_reward.wav',
+  adRewardFanfare: 'assets/sfx/sfx_ad_reward_fanfare.wav',
+  comboBreakAlert: 'assets/sfx/sfx_combo_break_alert.wav',
+  skinEquip: 'assets/sfx/sfx_skin_equip.wav',
 
   // 21 条多角色中文配音
   voice_boss_laowu_warn: 'assets/sfx/voice_boss_laowu_warn.mp3',
@@ -26,6 +29,10 @@ const SFX_PATHS = {
   voice_boss_hr_caught: 'assets/sfx/voice_boss_hr_caught.mp3',
   voice_boss_laozhou_warn: 'assets/sfx/voice_boss_laozhou_warn.mp3',
   voice_boss_laozhou_caught: 'assets/sfx/voice_boss_laozhou_caught.mp3',
+  voice_boss_chairman_warn: 'assets/sfx/voice_boss_chairman_warn.mp3',
+  voice_boss_chairman_caught: 'assets/sfx/voice_boss_chairman_caught.mp3',
+  voice_boss_director_warn: 'assets/sfx/voice_boss_director_warn.mp3',
+  voice_boss_director_caught: 'assets/sfx/voice_boss_director_caught.mp3',
 
   voice_player_slack: 'assets/sfx/voice_player_slack.mp3',
   voice_player_clutch: 'assets/sfx/voice_player_clutch.mp3',
@@ -34,13 +41,27 @@ const SFX_PATHS = {
   voice_player_lunch: 'assets/sfx/voice_player_lunch.mp3',
   voice_l1_colleague_tease: 'assets/sfx/voice_l1_colleague_tease.mp3',
   voice_l1_first_clear: 'assets/sfx/voice_l1_first_clear.mp3',
+  voice_l1_tutorial_start: 'assets/sfx/voice_l1_tutorial_start.mp3',
+  voice_ad_double_cheer: 'assets/sfx/voice_ad_double_cheer.mp3',
+  voice_lunch_all_in: 'assets/sfx/voice_lunch_all_in.mp3',
+  voice_skin_suit: 'assets/sfx/voice_skin_suit.mp3',
+  voice_skin_coder: 'assets/sfx/voice_skin_coder.mp3',
+  voice_skin_balcony: 'assets/sfx/voice_skin_balcony.mp3',
 
   voice_npc_colleague: 'assets/sfx/voice_npc_colleague.mp3',
   voice_npc_colleague_cover: 'assets/sfx/voice_npc_colleague_cover.mp3',
   voice_npc_gossip: 'assets/sfx/voice_npc_gossip.mp3',
   voice_npc_intern: 'assets/sfx/voice_npc_intern.mp3',
   voice_npc_hr_sister: 'assets/sfx/voice_npc_hr_sister.mp3',
-  voice_npc_cat: 'assets/sfx/voice_npc_cat.wav'
+  voice_npc_cat: 'assets/sfx/voice_npc_cat.wav',
+  voice_npc_train: 'assets/sfx/voice_npc_train.mp3',
+  voice_npc_canteen: 'assets/sfx/voice_npc_canteen.mp3',
+  voice_npc_delivery: 'assets/sfx/voice_npc_delivery.mp3',
+  voice_npc_camp: 'assets/sfx/voice_npc_camp.mp3',
+  voice_npc_live: 'assets/sfx/voice_npc_live.mp3',
+  voice_npc_print: 'assets/sfx/voice_npc_print.mp3',
+  voice_npc_gala: 'assets/sfx/voice_npc_gala.mp3',
+  voice_npc_dog: 'assets/sfx/voice_npc_dog.wav'
 };
 
 const MUTE_KEY = 'moyu_wx_muted';
@@ -54,6 +75,9 @@ function createAudioManager(wxApi) {
   let bgmPlaying = false;
   let bgmWantPlaying = false;
   let activeVoiceTrack = null;
+  let activeVoicePriority = 0;
+  let activeVoiceEndsAt = 0;
+  const voiceLastPlayedByPrio = { 1: 0, 2: 0, 3: 0 };
 
   try {
     if (wxApi && typeof wxApi.getStorageSync === 'function') {
@@ -149,6 +173,16 @@ function createAudioManager(wxApi) {
       }
     } catch (e) {}
     activeVoiceTrack = null;
+    activeVoicePriority = 0;
+    activeVoiceEndsAt = 0;
+  }
+
+  function getVoicePriority(name, opts) {
+    if (opts && typeof opts.priority === 'number') return opts.priority;
+    const s = String(name || '');
+    if (s.indexOf('voice_boss_') === 0) return 3;
+    if (s.indexOf('voice_player_') === 0 || s.indexOf('voice_l1_first_clear') === 0 || s.indexOf('voice_l1_tutorial') === 0 || s.indexOf('voice_ad_') === 0 || s.indexOf('voice_lunch_') === 0) return 2;
+    return 1;
   }
 
   function unlock() {
@@ -237,13 +271,34 @@ function createAudioManager(wxApi) {
       if (keyStr.indexOf('_caught') !== -1) return play('caught', opts);
       return false;
     }
+    const o = opts || {};
+    const now = Date.now();
+    const prio = getVoicePriority(name, o);
+    if (activeVoiceTrack && now < activeVoiceEndsAt && prio < activeVoicePriority) {
+      return false;
+    }
+    const cooldownMs = typeof o.cooldownMs === 'number' ? o.cooldownMs : 2500;
+    if (!o.force && (now - (voiceLastPlayedByPrio[prio] || 0)) < cooldownMs) {
+      return false;
+    }
+
     stopVoice();
     const track = pool[0];
-    const o = opts || {};
     try {
       const c = track.ctx;
       c.volume = typeof o.volume === 'number' ? Math.max(0, Math.min(1, o.volume)) : 0.92;
+      const clearActive = function () {
+        if (activeVoiceTrack === track) {
+          activeVoiceTrack = null;
+          activeVoicePriority = 0;
+          activeVoiceEndsAt = 0;
+        }
+      };
       if (track.kind === 'wx') {
+        if (typeof c.onEnded === 'function' && !track._endedBound) {
+          track._endedBound = true;
+          c.onEnded(clearActive);
+        }
         if (typeof c.stop === 'function') {
           try { c.stop(); } catch (e) {}
         }
@@ -252,15 +307,31 @@ function createAudioManager(wxApi) {
           if (p && typeof p.catch === 'function') p.catch(function () {});
         }
       } else {
+        if (typeof c.addEventListener === 'function' && !track._endedBound) {
+          track._endedBound = true;
+          c.addEventListener('ended', clearActive);
+        }
         c.currentTime = 0;
         const p = c.play();
         if (p && typeof p.catch === 'function') p.catch(function () {});
       }
       activeVoiceTrack = track;
+      activeVoicePriority = prio;
+      activeVoiceEndsAt = now + 4500;
+      voiceLastPlayedByPrio[prio] = now;
       return true;
     } catch (e) {
       return false;
     }
+  }
+
+  function resumeFromInterruption() {
+    if (muted) return false;
+    if (bgmWantPlaying) {
+      bgmPlaying = false;
+      return startBgm();
+    }
+    return false;
   }
 
   function setMuted(val) {
@@ -291,6 +362,7 @@ function createAudioManager(wxApi) {
     stopVoice: stopVoice,
     startBgm: startBgm,
     stopBgm: stopBgm,
+    resumeFromInterruption: resumeFromInterruption,
     isMuted: function () { return muted; },
     setMuted: setMuted,
     toggleMute: toggleMute

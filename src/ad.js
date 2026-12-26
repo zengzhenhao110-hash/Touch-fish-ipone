@@ -7,15 +7,23 @@ const AD_SLOTS = {
   REWARD_DOUBLE: 'REWARD_DOUBLE',
   REWARD_SKIN: 'REWARD_SKIN',
   REWARD_BUFF: 'REWARD_BUFF',
+  REWARD_COMBO: 'REWARD_COMBO',
+  REWARD_LUNCH_ALL: 'REWARD_LUNCH_ALL',
+  REWARD_CHALLENGE: 'REWARD_CHALLENGE',
+  REWARD_CHECKIN: 'REWARD_CHECKIN',
   INTERSTITIAL: 'INTERSTITIAL',
   BANNER: 'BANNER'
 };
 
 const SLOT_TITLES = {
-  REWARD_REVIVE: '复活清零被抓次数',
-  REWARD_DOUBLE: '本局工资翻倍',
-  REWARD_SKIN: '限定皮肤单局试用',
-  REWARD_BUFF: '开局自愿增益',
+  REWARD_REVIVE: '急救回满 3 颗心 + 护盾',
+  REWARD_DOUBLE: '本局工资补齐 / 翻倍冲星',
+  REWARD_SKIN: '限定皮肤单局免费试穿',
+  REWARD_BUFF: '开局免费增益三选一',
+  REWARD_COMBO: '连击保护：保住贪心倍率',
+  REWARD_LUNCH_ALL: '三样午休我全都要',
+  REWARD_CHALLENGE: '今日挑战激励福利',
+  REWARD_CHECKIN: '签到奖励双倍领取',
   INTERSTITIAL: '插屏广告',
   BANNER: '底部横幅'
 };
@@ -29,7 +37,10 @@ function createAdManager(wxApi, storage, options) {
   const runQuota = {
     promptsShown: 0,
     reviveUsed: false,
-    doubleUsed: false
+    doubleUsed: false,
+    comboUsed: false,
+    lunchAllUsed: false,
+    refusedThisRun: {}
   };
 
   let mockOverlay = null;
@@ -48,6 +59,9 @@ function createAdManager(wxApi, storage, options) {
     runQuota.promptsShown = 0;
     runQuota.reviveUsed = false;
     runQuota.doubleUsed = false;
+    runQuota.comboUsed = false;
+    runQuota.lunchAllUsed = false;
+    runQuota.refusedThisRun = {};
   }
 
   function getRunQuota() {
@@ -55,8 +69,31 @@ function createAdManager(wxApi, storage, options) {
       promptsShown: runQuota.promptsShown,
       maxInRunPrompts: cfg.MAX_IN_RUN_PROMPTS,
       reviveUsed: runQuota.reviveUsed,
-      doubleUsed: runQuota.doubleUsed
+      doubleUsed: runQuota.doubleUsed,
+      comboUsed: runQuota.comboUsed,
+      lunchAllUsed: runQuota.lunchAllUsed
     };
+  }
+
+  function recordSlotRefusal(slot) {
+    if (!slot) return;
+    runQuota.refusedThisRun[slot] = true;
+    if (storage && typeof storage.recordAdRefusal === 'function') {
+      storage.recordAdRefusal(slot);
+    }
+  }
+
+  function shouldOfferSlot(slot) {
+    if (!slot) return true;
+    if (runQuota.refusedThisRun && runQuota.refusedThisRun[slot]) return false;
+    if (storage && typeof storage.getAdRefusalStreak === 'function') {
+      const streak = storage.getAdRefusalStreak(slot);
+      if (streak >= 3) {
+        const runs = (storage.get().analytics && storage.get().analytics.runEndCount) || 0;
+        if (runs % 2 !== 0) return false;
+      }
+    }
+    return true;
   }
 
   function canShowInRunAd(slot) {
@@ -64,9 +101,15 @@ function createAdManager(wxApi, storage, options) {
       if (runQuota.reviveUsed) return false;
       return runQuota.promptsShown < cfg.MAX_IN_RUN_PROMPTS;
     }
-    if (slot === AD_SLOTS.REWARD_DOUBLE) {
-      if (runQuota.doubleUsed) return false;
+    if (slot === AD_SLOTS.REWARD_COMBO) {
+      if (runQuota.comboUsed) return false;
       return runQuota.promptsShown < cfg.MAX_IN_RUN_PROMPTS;
+    }
+    if (slot === AD_SLOTS.REWARD_DOUBLE) {
+      return !runQuota.doubleUsed;
+    }
+    if (slot === AD_SLOTS.REWARD_LUNCH_ALL) {
+      return !runQuota.lunchAllUsed;
     }
     return true;
   }
@@ -75,9 +118,16 @@ function createAdManager(wxApi, storage, options) {
     if (slot === AD_SLOTS.REWARD_REVIVE) {
       runQuota.reviveUsed = true;
       runQuota.promptsShown += 1;
+    } else if (slot === AD_SLOTS.REWARD_COMBO) {
+      runQuota.comboUsed = true;
+      runQuota.promptsShown += 1;
     } else if (slot === AD_SLOTS.REWARD_DOUBLE) {
       runQuota.doubleUsed = true;
-      runQuota.promptsShown += 1;
+    } else if (slot === AD_SLOTS.REWARD_LUNCH_ALL) {
+      runQuota.lunchAllUsed = true;
+    }
+    if (storage && typeof storage.resetAdRefusal === 'function') {
+      storage.resetAdRefusal(slot);
     }
   }
 
@@ -192,7 +242,7 @@ function createAdManager(wxApi, storage, options) {
       function onClose(res) {
         if (typeof ad.offClose === 'function') ad.offClose(onClose);
         if (typeof ad.offError === 'function') ad.offError(onError);
-        const ended = !res || res.isEnded;
+        const ended = Boolean(res && res.isEnded);
         if (ended) {
           markInRunSlotUsed(slot);
           track('ad_complete', { slot: slot, mock: false, targetId: cb.targetId || '' });
@@ -207,7 +257,14 @@ function createAdManager(wxApi, storage, options) {
       function onError(err) {
         if (typeof ad.offClose === 'function') ad.offClose(onClose);
         if (typeof ad.offError === 'function') ad.offError(onError);
-        const failRes = { ok: false, rewarded: false, reason: 'ad_error', error: err, slot: slot };
+        const failRes = {
+          ok: false,
+          rewarded: false,
+          reason: 'ad_error',
+          friendlyMsg: '老板把网线拔了，稍后再试',
+          error: err,
+          slot: slot
+        };
         if (cb.onFail) cb.onFail(failRes);
         done(failRes);
       }
@@ -232,6 +289,9 @@ function createAdManager(wxApi, storage, options) {
   }
 
   function showInterstitial(scene) {
+    if (!cfg.INTERSTITIAL_ENABLED) {
+      return Promise.resolve({ ok: false, reason: 'disabled_by_config' });
+    }
     if (!isInterstitialAllowedScene(scene)) {
       return Promise.resolve({ ok: false, reason: 'blocked_in_gameplay' });
     }
@@ -260,6 +320,10 @@ function createAdManager(wxApi, storage, options) {
   }
 
   function showBanner(scene, layout) {
+    if (!cfg.BANNER_ENABLED) {
+      hideBanner();
+      return { ok: false, reason: 'disabled_by_config' };
+    }
     if (!isInterstitialAllowedScene(scene)) {
       hideBanner();
       return { ok: false, reason: 'blocked_in_gameplay' };
@@ -307,6 +371,8 @@ function createAdManager(wxApi, storage, options) {
     resetRunQuota: resetRunQuota,
     getRunQuota: getRunQuota,
     canShowInRunAd: canShowInRunAd,
+    recordSlotRefusal: recordSlotRefusal,
+    shouldOfferSlot: shouldOfferSlot,
     showRewardedVideo: showRewardedVideo,
     showReviveAd: function (cb) {
       return showRewardedVideo(AD_SLOTS.REWARD_REVIVE, cb);
@@ -321,6 +387,18 @@ function createAdManager(wxApi, storage, options) {
     showOpeningBuffAd: function (buffId, cb) {
       const optsCb = Object.assign({}, cb || {}, { targetId: buffId });
       return showRewardedVideo(AD_SLOTS.REWARD_BUFF, optsCb);
+    },
+    showComboSaveAd: function (cb) {
+      return showRewardedVideo(AD_SLOTS.REWARD_COMBO, cb);
+    },
+    showLunchAllAd: function (cb) {
+      return showRewardedVideo(AD_SLOTS.REWARD_LUNCH_ALL, cb);
+    },
+    showChallengeAd: function (cb) {
+      return showRewardedVideo(AD_SLOTS.REWARD_CHALLENGE, cb);
+    },
+    showCheckinDoubleAd: function (cb) {
+      return showRewardedVideo(AD_SLOTS.REWARD_CHECKIN, cb);
     },
     showInterstitial: showInterstitial,
     showBanner: showBanner,

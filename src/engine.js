@@ -195,6 +195,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     walkSwitchCount: 0,
     dailyTab: 'tasks',
     wardrobeTab: 'skins',
+    wardrobePreviewPose: 'slack',
     l1WelcomeTeaDropped: false,
     l1CameoTriggered: false,
     l1Cameo: null,
@@ -210,7 +211,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     universalEggTimer: 5.5,
     clockText: '09:00',
     bossAwayRounds: 0,
-    npcBond: { npc_colleague: 0, npc_intern: 0, npc_pantry_gossip: 0, npc_hr_sister: 0, npc_rest_cat: 0 },
+    npcBond: { npc_colleague: 0, npc_intern: 0, npc_pantry_gossip: 0, npc_hr_sister: 0, npc_rest_cat: 0, npc_train_steward: 0, npc_print_tech: 0, npc_canteen_auntie: 0, npc_delivery_bro: 0, npc_camp_coach: 0, npc_live_host: 0, npc_wfh_dog: 0, npc_gala_mc: 0 },
     npcChatUsed: {},
     chatSpeedBoostLeft: 0,
     chatSpeedBoostMult: 1.0,
@@ -224,10 +225,23 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     lunchEggTimer: 0,
     lunchAfternoonBonus: 0,
     lunchChoices: [
-      { id: 'lunch_leg', ico: '🍗', title: '去食堂加鸡腿', desc: '班味清零 + 恢复 1 颗心 + 下午收益 +20%' },
-      { id: 'lunch_tea', ico: '🧋', title: '约小姐姐拼奶茶', desc: '触发午休专属聊天 + 默契度+1 + 获挡枪盾' },
-      { id: 'lunch_nap', ico: '😴', title: '撸猫午睡充大招', desc: '大招能量直满 100% + 午休补贴 +¥40' }
+      { id: 'lunch_leg', ico: '🍗', title: '去食堂加鸡腿', desc: '恢复 1 颗心 + 班味清零 + 下午收益 +12%' },
+      { id: 'lunch_tea', ico: '🧋', title: '约同事拼奶茶', desc: '触发午休聊天 + 默契+1 + 获得 1 次挡枪护盾' },
+      { id: 'lunch_nap', ico: '😴', title: '撸猫午睡充大招', desc: '大招能量直满 100% + 午休补贴 +¥25' }
     ],
+    overflowPointsEarned: 0,
+    overflowTipShown: false,
+    failedByStarGate: false,
+    l1IntroOverlay: null,
+    l1FirstWarnSlowMoLeft: 0,
+    l1FirstWarnDone: false,
+    l2RestTipShown: false,
+    l3ReverseTipShown: false,
+    highSuspTipShown: false,
+    comboSaveUsed: false,
+    pendingComboSave: null,
+    preRunBuffReturnPhase: 'MENU',
+    justActivatedTrialSkin: null,
 
     // 界面与弹窗锁
     gearTab: 'upgrades',
@@ -423,6 +437,19 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     lastVersionTapAt: 0
   };
 
+  function syncSkinFromStorage() {
+    if (typeof storage.getSkinsState === 'function') {
+      const list = storage.getSkinsState();
+      const eq = list.find(function (s) { return s.equipped; });
+      state.activeSkinId = eq ? eq.id : 'default';
+    } else {
+      const save = storage.get();
+      state.activeSkinId = (save.skins && save.skins.equipped) || 'default';
+    }
+    return state.activeSkinId;
+  }
+  syncSkinFromStorage();
+
   function hasRogue(id) { return state.rogueIds.indexOf(id) !== -1; }
   function hasLightRogue(id) { return state.lightRogueIds.indexOf(id) !== -1; }
   function hasGossip(id) { return state.gossipIds.indexOf(id) !== -1; }
@@ -487,41 +514,41 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.eggClaimCount = (state.eggClaimCount || 0) + 1;
     if (egg.kind === 'print_jam') {
       state.legalCoverLeft = 4.0;
-      state.salary += 40;
+      addRunSalary(16);
       addUltEnergy(15);
-      addTip('🖨️ 假装修复印机 +¥40 (4s免检)', '#4dff9e', 0.34, { lane: 'left' });
+      addTip('🖨️ 假装修复印机 +¥16 (4s免检)', '#4dff9e', 0.34, { lane: 'left' });
     } else if (egg.kind === 'canteen_leg') {
       state.banwei = 0;
       state.fullBellyLeft = 6.0;
       addUltEnergy(15);
-      addTip('🍗 抢到大鸡腿！班味清零 ×2.5', '#fbbf24', 0.34, { lane: 'left' });
+      addTip('🍗 抢到大鸡腿！班味清零 ×1.8', '#fbbf24', 0.34, { lane: 'left' });
     } else if (egg.kind === 'danmu_good') {
-      state.salary += 50;
+      addRunSalary(16);
       addUltEnergy(15);
-      addTip('✨ 神评打赏 +¥50！', '#e879f9', 0.34, { lane: 'right' });
+      addTip('✨ 神评打赏 +¥16！', '#e879f9', 0.34, { lane: 'right' });
     } else if (egg.kind === 'gym_ball') {
       state.legalCoverLeft = 3.0;
-      state.salary += 35;
+      addRunSalary(14);
       addUltEnergy(15);
-      addTip('🏓 接住金乒乓！3秒免检 +¥35', '#38bdf8', 0.34, { lane: 'left' });
+      addTip('🏓 接住金乒乓！3秒免检 +¥14', '#38bdf8', 0.34, { lane: 'left' });
     } else if (egg.kind === 'dept_redpacket') {
-      state.salary += 55;
+      addRunSalary(16);
       addUltEnergy(12);
-      addTip('🧧 部门抢红包 +¥55！', '#fde047', 0.34, { lane: 'left' });
+      addTip('🧧 部门福利 +¥16！', '#fde047', 0.34, { lane: 'left' });
     } else if (egg.kind === 'iced_milktea') {
       state.banwei = 0;
-      state.salary += 25;
+      addRunSalary(12);
       addUltEnergy(12);
-      addTip('🧋 突袭冰奶茶！班味清零 +¥25', '#38bdf8', 0.34, { lane: 'right' });
+      addTip('🧋 突袭冰奶茶！班味清零 +¥12', '#38bdf8', 0.34, { lane: 'right' });
     } else if (egg.kind === 'koi_fish') {
       addUltEnergy(30);
-      state.salary += 30;
-      addTip('🐟 咸鱼锦鲤！大招 +30% +¥30', '#fbbf24', 0.34, { lane: 'left' });
+      addRunSalary(12);
+      addTip('🐟 咸鱼锦鲤！大招 +30% +¥12', '#fbbf24', 0.34, { lane: 'left' });
     } else if (egg.kind === 'mystery_box') {
       const r = Math.random();
       if (r < 0.4) {
-        state.salary += 70;
-        addTip('📦 快递盲盒：老板报销 +¥70！', '#fde047', 0.34, { lane: 'left' });
+        addRunSalary(16);
+        addTip('📦 快递盲盒：部门报销 +¥16！', '#fde047', 0.34, { lane: 'left' });
       } else if (r < 0.75) {
         state.suspicion = Math.max(0, state.suspicion - 30);
         addUltEnergy(20);
@@ -531,38 +558,38 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         addTip('📦 快递盲盒：获 1 次临时挡枪盾！', '#38bdf8', 0.34, { lane: 'left' });
       }
     } else if (egg.kind === 'colleague_coffee') {
-      state.salary += 40;
+      addRunSalary(14);
       state.banwei = Math.max(0, state.banwei - 20);
       addUltEnergy(15);
-      addTip('☕ 同事冰美式 +¥40 班味-20%', '#f472b6', 0.34, { lane: 'right' });
+      addTip('☕ 同事冰美式 +¥14 班味-20%', '#f472b6', 0.34, { lane: 'right' });
     } else if (egg.kind === 'gossip_packet') {
-      state.salary += 45;
+      addRunSalary(14);
       state.predictCharges = Math.max(state.predictCharges, 1);
       addUltEnergy(15);
-      addTip('🧧 八卦红包 +¥45 看穿老板 1 次', '#fbbf24', 0.34, { lane: 'right' });
+      addTip('🧧 茶水间福利 +¥14 看穿老板 1 次', '#fbbf24', 0.34, { lane: 'right' });
     } else if (egg.kind === 'cat_paw') {
-      state.pocketCash += 50;
+      state.pocketCash += 16;
       state.banwei = Math.max(0, state.banwei - 25);
       addUltEnergy(15);
-      addTip('🐾 橘猫幸运爪！暂存袋 +¥50', '#38bdf8', 0.34, { lane: 'right' });
+      addTip('🐾 橘猫幸运爪！暂存袋 +¥16', '#38bdf8', 0.34, { lane: 'right' });
     } else if (egg.kind === 'lunch_leg') {
-      state.salary += 25;
+      addRunSalary(14);
       state.banwei = Math.max(0, state.banwei - 25);
-      addTip('🍗 午休加鸡腿 +¥25 班味-25%', '#fbbf24', 0.34, { lane: 'left' });
+      addTip('🍗 午休加鸡腿 +¥14 班味-25%', '#fbbf24', 0.34, { lane: 'left' });
     } else if (egg.kind === 'lunch_tea') {
-      state.salary += 20;
+      addRunSalary(12);
       addUltEnergy(15);
-      addTip('🧋 免费冰奶茶 +¥20 大招+15%', '#f472b6', 0.34, { lane: 'right' });
+      addTip('🧋 免费冰奶茶 +¥12 大招+15%', '#f472b6', 0.34, { lane: 'right' });
     } else if (egg.kind === 'lunch_packet') {
-      state.salary += 30;
+      addRunSalary(16);
       state.banwei = Math.max(0, state.banwei - 10);
       addUltEnergy(10);
-      addTip('🧧 午休饭补 +¥30 大招+10%', '#fde047', 0.34, { lane: 'left' });
+      addTip('🧧 午休饭补 +¥16 大招+10%', '#fde047', 0.34, { lane: 'left' });
     } else if (egg.kind === 'l1_welcome_tea') {
-      state.salary += 25;
+      addRunSalary(16);
       state.banwei = Math.max(0, state.banwei - 20);
       addUltEnergy(15);
-      addTip('🧋 入职冰奶茶 +¥25 班味-20%', '#ec4899', 0.34, { lane: 'center' });
+      addTip('🧋 入职冰奶茶 +¥16 班味-20%', '#ec4899', 0.34, { lane: 'center' });
     }
     if (audio) audio.play('coin', { playbackRate: 1.3, volume: 0.85 });
     vibrate('light');
@@ -577,13 +604,13 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       state.clapActive = false;
       state.clapCount = 0;
       state.clapLeft = 0;
-      state.salary += 45;
+      state.salary += 25;
       state.bossState = 'BACK';
       state.bossTimer = 3.0;
       state.bossWarnProgress = 0;
       state.bossShadowProximity = 0;
       addUltEnergy(18);
-      showBanner('👏 鼓掌太热烈！老板满意发红包 +¥45！', '#10b981', 3.0);
+      showBanner('👏 鼓掌太热烈！老板满意发福利 +¥25！', '#10b981', 3.0);
       setBossSpeech('很有精神！继续团建吧~', 2.0);
     }
     return true;
@@ -591,12 +618,40 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
 
   const voiceLastAt = { boss: -99, player: -99, npc: -99 };
 
-  function playRoleVoice(voiceName, bucket, minGapSec) {
+  function addRunSalary(delta) {
+    const d = Math.max(0, Number(delta) || 0);
+    if (d <= 0) return 0;
+    if (state.endlessMode) {
+      state.salary += d;
+      return d;
+    }
+    const lv = LEVELS[state.levelIdx];
+    const cap = Math.floor(lv.target * (CONFIG.maxRunCashMult || 1.8));
+    if (state.salary >= cap) {
+      state.overflowPointsEarned = (state.overflowPointsEarned || 0) + d;
+      return 0;
+    }
+    const room = cap - state.salary;
+    if (d <= room) {
+      state.salary += d;
+      return d;
+    }
+    state.salary = cap;
+    state.overflowPointsEarned = (state.overflowPointsEarned || 0) + (d - room);
+    if (!state.overflowTipShown) {
+      state.overflowTipShown = true;
+      addTip('✨ 现金达 1.8× 上限，溢出 1:1 转积分！', '#38bdf8', 0.28, { lane: 'right' });
+    }
+    return room;
+  }
+
+  function playRoleVoice(voiceName, bucket, minGapSec, extraOpts) {
     if (!audio || typeof audio.playVoice !== 'function' || !voiceName) return false;
     const key = bucket || 'npc';
     const gap = typeof minGapSec === 'number' ? minGapSec : 5.0;
-    if ((state.totalTime - (voiceLastAt[key] || -99)) < gap) return false;
-    if (audio.playVoice(voiceName)) {
+    const force = !!(extraOpts && extraOpts.force);
+    if (!force && (state.totalTime - (voiceLastAt[key] || -99)) < gap) return false;
+    if (audio.playVoice(voiceName, extraOpts)) {
       voiceLastAt[key] = state.totalTime;
       return true;
     }
@@ -604,11 +659,20 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
   }
 
   function getNpcVoiceName(npcId) {
+    if (NPC_PROFILES[npcId] && NPC_PROFILES[npcId].voiceKey) return NPC_PROFILES[npcId].voiceKey;
     if (npcId === 'npc_colleague') return 'voice_npc_colleague';
     if (npcId === 'npc_pantry_gossip') return 'voice_npc_gossip';
     if (npcId === 'npc_intern') return 'voice_npc_intern';
     if (npcId === 'npc_hr_sister') return 'voice_npc_hr_sister';
     if (npcId === 'npc_rest_cat') return 'voice_npc_cat';
+    if (npcId === 'npc_train_steward') return 'voice_npc_train';
+    if (npcId === 'npc_canteen_auntie') return 'voice_npc_canteen';
+    if (npcId === 'npc_delivery_bro') return 'voice_npc_delivery';
+    if (npcId === 'npc_camp_coach') return 'voice_npc_camp';
+    if (npcId === 'npc_live_host') return 'voice_npc_live';
+    if (npcId === 'npc_print_tech') return 'voice_npc_print';
+    if (npcId === 'npc_wfh_dog') return 'voice_npc_dog';
+    if (npcId === 'npc_gala_mc') return 'voice_npc_gala';
     return 'voice_npc_colleague';
   }
 
@@ -616,6 +680,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (bossKey === 'lin') return 'voice_boss_lin_warn';
     if (bossKey === 'hr') return 'voice_boss_hr_warn';
     if (bossKey === 'laozhou') return 'voice_boss_laozhou_warn';
+    if (bossKey === 'chairman') return 'voice_boss_chairman_warn';
+    if (bossKey === 'director') return 'voice_boss_director_warn';
     return 'voice_boss_laowu_warn';
   }
 
@@ -623,6 +689,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (bossKey === 'lin') return 'voice_boss_lin_caught';
     if (bossKey === 'hr') return 'voice_boss_hr_caught';
     if (bossKey === 'laozhou') return 'voice_boss_laozhou_caught';
+    if (bossKey === 'chairman') return 'voice_boss_chairman_caught';
+    if (bossKey === 'director') return 'voice_boss_director_caught';
     return 'voice_boss_laowu_caught';
   }
 
@@ -859,8 +927,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
             && !state.bossClutchTriggeredThisWarn
           ) {
             state.bossClutchTriggeredThisWarn = true;
-            const bonus = (CONFIG.clutchBonusCash || 35) * (state.clutchDoubleLeft > 0 ? 2 : 1);
-            state.salary += bonus;
+            const bonus = Math.round(((CONFIG.clutchBonusCash || 35) * 0.65) * (state.clutchDoubleLeft > 0 ? 2 : 1));
+            addRunSalary(bonus);
             state.clutchBonusMult = Math.min(
               CONFIG.clutchMultMax || 2.5,
               (state.clutchBonusMult || 0) + (CONFIG.clutchMultStep || 0.5)
@@ -879,8 +947,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
               state.clutchStreak = 0;
               state.emperorShowtimeLeft = CONFIG.emperorShowtimeSec || 5.0;
               if (audio) audio.play('clutchShowtime', { volume: 0.9 });
-              showBanner('👑 影帝时刻！3连极限装忙 · 工资 ×2 (' + Math.ceil(state.emperorShowtimeLeft) + 's)', '#d97706', 4.5);
-              addTip('👑 影帝时刻 ×2！', '#fde047', 0.25, { lane: 'center' });
+              showBanner('👑 影帝时刻！3连极限装忙 · 工资 ×1.5 (' + Math.ceil(state.emperorShowtimeLeft) + 's)', '#d97706', 4.5);
+              addTip('👑 影帝时刻 ×1.5！', '#fde047', 0.25, { lane: 'center' });
               tryUnlockCodex('triple_emperor');
             }
           } else if (state.lunchBreakLeft > 0) {
@@ -963,10 +1031,10 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
   function bankPocketCash(reason) {
     if (state.pocketCash < 1) return;
     const amt = Math.floor(state.pocketCash);
-    state.salary += amt;
+    const added = addRunSalary(amt);
     state.extractedTotal += amt;
     state.pocketCash = 0;
-    addTip((reason || '安全存回工位') + ' +¥' + amt, '#4dff9e');
+    addTip((reason || '安全存回工位') + ' +¥' + Math.floor(added || amt), '#4dff9e');
     vibrate('light');
     if (typeof storage.updateDailyProgress === 'function') {
       storage.updateDailyProgress({ coverOrExtract: 1 });
@@ -1344,7 +1412,41 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       return;
     }
 
-    // 4. 正式扣减次数并触发 0.6s 定格特写
+    // 3.5 连击保护（非第 1 关、进入贪心 ×2/×3 且已玩满 3 局，弹自愿保倍率小窗）
+    const totalRuns = (storage.get().analytics && storage.get().analytics.runEndCount) || 0;
+    if (
+      !lv.isTutorial
+      && !state.comboSaveUsed
+      && state.comboTier >= 2
+      && totalRuns >= 3
+      && ad
+      && typeof ad.canShowInRunAd === 'function'
+      && ad.canShowInRunAd('REWARD_COMBO')
+      && (typeof ad.shouldOfferSlot !== 'function' || ad.shouldOfferSlot('REWARD_COMBO'))
+    ) {
+      state.comboSaveUsed = true;
+      state.pendingComboSave = {
+        tier: state.comboTier,
+        streak: state.slackStreak,
+        clutchMult: state.clutchBonusMult,
+        reason: reason
+      };
+      state.rawPressing = false;
+      syncSlacking();
+      state.popupLockTimer = CONFIG.popupLockSec || 0.7;
+      state.modalGuardRemain = state.popupLockTimer;
+      state.phase = 'COMBO_SAVE_PROMPT';
+      if (audio) audio.play('comboBreakAlert', { volume: 0.88 });
+      vibrate('medium');
+      return;
+    }
+
+    finalizeCatchPenalty(lv, reason);
+  }
+
+  function finalizeCatchPenalty(lv, reason) {
+    const bossProf = BOSS_PROFILES[lv.bossKey] || { name: lv.bossName, angryKey: 'boss_angry', catchFine: 0 };
+    // 4. 正式扣减次数并触发 1.6s 定格特写
     state.caughtCount += 1;
     state.catchCooldown = CONFIG.catchCooldown;
     state.cryingLeft = 1.8;
@@ -1373,8 +1475,12 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
 
     const sceneQuotes = CATCH_QUOTES_BY_SCENE[getCurrentBgKey()] || CATCH_QUOTES;
     const quote = pickFrom(sceneQuotes);
+    const runsDone = (storage.get().analytics && storage.get().analytics.runEndCount) || 0;
     const isCrisis = state.caughtCount === (CONFIG.maxCaughtStrikes - 1) || (state.finalSprintActive && state.caughtCount < CONFIG.maxCaughtStrikes);
+    const allowOfferRevive = !ad || typeof ad.shouldOfferSlot !== 'function' || ad.shouldOfferSlot('REWARD_REVIVE');
     const canRevive = !state.reviveUsed
+      && runsDone >= 3
+      && allowOfferRevive
       && (!ad || ad.canShowInRunAd('REWARD_REVIVE'))
       && (state.caughtCount >= CONFIG.maxCaughtStrikes || (isCrisis && !state.emergencyReviveOffered));
     const isEmergencyRevive = canRevive && state.caughtCount < CONFIG.maxCaughtStrikes;
@@ -1520,7 +1626,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.universalEggTimer = randRange(5.5, 7.5);
     state.clockText = '09:00';
     state.bossAwayRounds = 0;
-    state.npcBond = { npc_colleague: 0, npc_intern: 0, npc_pantry_gossip: 0, npc_hr_sister: 0, npc_rest_cat: 0 };
+    state.npcBond = { npc_colleague: 0, npc_intern: 0, npc_pantry_gossip: 0, npc_hr_sister: 0, npc_rest_cat: 0, npc_train_steward: 0, npc_print_tech: 0, npc_canteen_auntie: 0, npc_delivery_bro: 0, npc_camp_coach: 0, npc_live_host: 0, npc_wfh_dog: 0, npc_gala_mc: 0 };
     state.npcChatUsed = {};
     state.chatSpeedBoostLeft = 0;
     state.chatSpeedBoostMult = 1.0;
@@ -1664,13 +1770,24 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.pendingOpeningBuff = null;
     state.openingShieldCharges = state.activeOpeningBuff === 'cover_shield' ? 1 : 0;
 
+    state.overflowPointsEarned = 0;
+    state.overflowTipShown = false;
+    state.failedByStarGate = false;
+    state.comboSaveUsed = false;
+    state.pendingComboSave = null;
+    state.justActivatedTrialSkin = null;
+    state.l1FirstWarnSlowMoLeft = 0;
+    state.l1FirstWarnDone = false;
+    state.l2RestTipShown = false;
+    state.l3ReverseTipShown = false;
+    state.highSuspTipShown = false;
+    state.l1IntroOverlay = (!state.endlessMode && !state.dailyChallengeActive && lv.id === 1)
+      ? { remain: 2.8, total: 2.8, text: '按住屏幕 = 摸鱼赚钱，老板回头前松手 = 装忙' }
+      : null;
+
     // 同步当前皮肤（含单局试用）
     const save = storage.get();
-    if (save.skins && save.skins.trialSkinId && (save.skins.trialRunsLeft || 0) > 0) {
-      state.activeSkinId = save.skins.trialSkinId;
-    } else {
-      state.activeSkinId = (save.skins && save.skins.equipped) || 'default';
-    }
+    syncSkinFromStorage();
 
     state.rawPressing = false;
     state.isSlacking = false;
@@ -1688,6 +1805,19 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
 
     showBanner('第' + lv.id + '关：' + lv.name + (state.activeOpeningBuff ? '（已启用开局增益）' : ''), lv.theme.accent, 3.2);
     setPlayerSpeech(PLAYER_SPEECH.sceneEnter[lv.mainBg] || '开工大吉，找机会摸鱼！', 2.2);
+
+    if (state.activeOpeningBuff === 'trial_bluescreen') {
+      state.ultEnergy = 100;
+      state.ultReadyNotified = true;
+    }
+
+    if (lv.id === 1 && !state.endlessMode && !state.dailyChallengeActive) {
+      playRoleVoice('voice_l1_tutorial_start', 'player', 0.5, { force: true });
+    } else if (lv.id === 2 && !state.endlessMode && !state.dailyChallengeActive && typeof storage.isGuideSeen === 'function' && !storage.isGuideSeen('l2Zone')) {
+      state.popupLockTimer = 0.35;
+      state.modalGuardRemain = 0.35;
+      state.phase = 'ZONE_TUTORIAL';
+    }
   }
 
   function startEndless() {
@@ -1735,21 +1865,34 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.centerCue = null;
     syncSlacking();
 
-    const starTargets = lv.starTargets || [Math.floor(lv.target * 0.65), lv.target, Math.floor(lv.target * 1.4)];
+    const starTargets = lv.starTargets || [Math.round(lv.target * 0.7), lv.target, Math.round(lv.target * 1.3)];
+    let finalWon = !!won;
     let stars = 0;
-    if (won) {
-      stars = 1;
-      state.targetMet = state.salary >= lv.target;
-      if (state.salary >= starTargets[1]) stars = 2;
-      if (state.salary >= starTargets[2]) stars = 3;
+    state.failedByStarGate = false;
+    if (finalWon) {
+      if (state.endlessMode) {
+        stars = state.salary >= starTargets[2] ? 3 : (state.salary >= starTargets[1] ? 2 : 1);
+        state.targetMet = state.salary >= lv.target;
+      } else if (state.salary < starTargets[0]) {
+        finalWon = false;
+        stars = 0;
+        state.targetMet = false;
+        state.failedByStarGate = true;
+      } else {
+        stars = 1;
+        state.targetMet = state.salary >= starTargets[1];
+        if (state.salary >= starTargets[1]) stars = 2;
+        if (state.salary >= starTargets[2]) stars = 3;
+      }
     } else {
       state.targetMet = false;
     }
+    state.won = finalWon;
     state.stars = stars;
     state.baseSalaryBeforeDouble = Math.floor(state.salary);
     state.lastRunCoinsEarned = state.baseSalaryBeforeDouble;
-    state.pointsEarned = Math.max(8, Math.floor(state.salary / 22) + (won ? 25 : 6));
-    state.titleInfo = computeTitle(won, state.zoneTimes, state.salary, lv.target);
+    state.pointsEarned = Math.max(8, Math.floor(state.salary / 22) + (finalWon ? 25 : 6)) + Math.floor(state.overflowPointsEarned || 0);
+    state.titleInfo = computeTitle(finalWon, state.zoneTimes, state.salary, lv.target);
     state.playerName = storage.get().lastName || '吗喽本喽';
     storage.saveScore(state.playerName, state.salary, state.titleInfo.title);
     state.scoreSaved = true;
@@ -1761,7 +1904,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         unlockedNow.push(id);
       }
     }
-    if (won) {
+    if (finalWon) {
       if (lv.id === 1) grantTitle('monday_zen');
       if (lv.id === 5) grantTitle('ppt_survivor');
       if (lv.id === 6) grantTitle('overtime_king');
@@ -1771,15 +1914,15 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     } else {
       grantTitle('crawl_out');
     }
-    if (won && lv.id === 1 && !state.endlessMode && !state.dailyChallengeActive && typeof storage.claimL1FirstClearGift === 'function') {
+    if (finalWon && lv.id === 1 && !state.endlessMode && !state.dailyChallengeActive && typeof storage.claimL1FirstClearGift === 'function') {
       if (storage.claimL1FirstClearGift()) {
         state.l1FirstClearGiftJustGranted = true;
         if (audio) audio.play('checkinReward', { volume: 0.9 });
-        playRoleVoice('voice_l1_first_clear', 'player', 0.5);
+        playRoleVoice('voice_l1_first_clear', 'player', 0.5, { force: true });
         triggerRewardBurst();
       }
     }
-    if (won && state.dailyChallengeActive && typeof storage.recordChallengeClear === 'function') {
+    if (finalWon && state.dailyChallengeActive && typeof storage.recordChallengeClear === 'function') {
       const chRes = storage.recordChallengeClear();
       if (chRes && chRes.granted) {
         state.challengeRewardJustGranted = chRes.coins || 400;
@@ -1801,7 +1944,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         storage.recordEndless(state.endlessWave, state.salary);
       }
     } else {
-      storage.recordLevel(lv.id, stars, won);
+      storage.recordLevel(lv.id, stars, finalWon);
       if (typeof storage.recordSalary === 'function') {
         storage.recordSalary(state.salary, state.titleInfo.title);
       }
@@ -1809,7 +1952,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (typeof storage.updateDailyProgress === 'function') {
       storage.updateDailyProgress({
         salaryDelta: state.salary,
-        zeroCatchWin: won && state.caughtCount === 0
+        zeroCatchWin: finalWon && state.caughtCount === 0
       });
     }
     if (typeof storage.consumeSkinTrial === 'function') {
@@ -1820,17 +1963,17 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         levelId: lv.id,
         durationSec: state.elapsed,
         caughtCount: state.caughtCount,
-        won: !!won,
+        won: !!finalWon,
         salary: Math.floor(state.salary)
       });
     }
 
     syncTasksFromStorage();
-    if (won && audio) audio.play('win', { volume: 0.85 });
-    vibrate(won ? 'medium' : 'heavy');
+    if (finalWon && audio) audio.play('win', { volume: 0.85 });
+    vibrate(finalWon ? 'medium' : 'heavy');
 
     // 首次通关结算弹出轻量自定义命名框（免微信授权，过审友好）
-    if (won && typeof storage.hasCustomizedName === 'function' && !storage.hasCustomizedName()) {
+    if (finalWon && typeof storage.hasCustomizedName === 'function' && !storage.hasCustomizedName()) {
       state.nameDraft = pickFrom(QUICK_NAMES);
       refreshNamePresets();
       state.nameErrorTip = '';
@@ -1866,13 +2009,17 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       return Promise.resolve({ ok: true, rewarded: true });
     }
     return ad.showReviveAd({
-      title: '看激励视频急救：回满 3 颗心 + 护盾',
-      onReward: applyRevive
+      title: '看视频急救：回满 3 颗心 + 护盾',
+      onReward: applyRevive,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
     });
   }
 
   function declineRevive() {
     if (state.phase !== 'REVIVE_PROMPT' || state.popupLockTimer > 0 || state.modalGuardRemain > 0) return;
+    if (ad && typeof ad.recordSlotRefusal === 'function') ad.recordSlotRefusal('REWARD_REVIVE');
     if (state.reviveIsEmergency && state.caughtCount < CONFIG.maxCaughtStrikes) {
       state.reviveIsEmergency = false;
       state.phase = 'PLAYING';
@@ -1888,6 +2035,84 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     finishRun(false);
   }
 
+  function acceptComboSaveAd() {
+    if (state.phase !== 'COMBO_SAVE_PROMPT' || !state.pendingComboSave || state.popupLockTimer > 0 || state.modalGuardRemain > 0) {
+      return Promise.resolve({ ok: false });
+    }
+    const saved = state.pendingComboSave;
+    function applyComboSave() {
+      state.pendingComboSave = null;
+      state.comboTier = saved.tier || 2;
+      state.slackStreak = saved.streak || 4.5;
+      state.clutchBonusMult = saved.clutchMult || 0;
+      state.streakDoubleActive = state.comboTier >= 2;
+      state.suspicion = 0;
+      state.catchCooldown = 2.8;
+      state.bossState = 'BACK';
+      state.bossTimer = 2.8;
+      state.bossWarnProgress = 0;
+      state.bossShadowProximity = 0;
+      state.bossStareHandled = false;
+      state.phase = 'PLAYING';
+      if (audio) audio.play('adRewardFanfare', { volume: 0.9 });
+      showBanner('🔥 连击保护生效！保住 ×' + state.comboTier + ' 贪心倍率 + 免扣薪！', '#d97706', 3.4);
+      addTip('🔥 倍率已保住 ×' + state.comboTier, '#fde047', 0.28, { lane: 'left' });
+      vibrate('medium');
+    }
+    if (!ad || typeof ad.showComboSaveAd !== 'function') {
+      applyComboSave();
+      return Promise.resolve({ ok: true, rewarded: true });
+    }
+    return ad.showComboSaveAd({
+      title: '看视频保住 ×' + (saved.tier || 2) + ' 倍率 + 免扣薪',
+      onReward: applyComboSave,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
+    });
+  }
+
+  function declineComboSave() {
+    if (state.phase !== 'COMBO_SAVE_PROMPT' || !state.pendingComboSave || state.popupLockTimer > 0 || state.modalGuardRemain > 0) return false;
+    const saved = state.pendingComboSave;
+    state.pendingComboSave = null;
+    if (ad && typeof ad.recordSlotRefusal === 'function') ad.recordSlotRefusal('REWARD_COMBO');
+    finalizeCatchPenalty(LEVELS[state.levelIdx], saved.reason);
+    return true;
+  }
+
+  function dismissZoneTutorial() {
+    if (state.phase !== 'ZONE_TUTORIAL' || state.popupLockTimer > 0) return false;
+    if (typeof storage.markGuideSeen === 'function') storage.markGuideSeen('l2Zone');
+    state.phase = 'PLAYING';
+    return true;
+  }
+
+  function dismissL1Intro() {
+    if (state.l1IntroOverlay) {
+      state.l1IntroOverlay = null;
+      return true;
+    }
+    return false;
+  }
+
+  function openPreRunBuffOrStart(levelIdx) {
+    const idx = clamp(typeof levelIdx === 'number' ? levelIdx : state.levelIdx, 0, LEVELS.length - 1);
+    const totalRuns = (storage.get().analytics && storage.get().analytics.runEndCount) || 0;
+    const shouldOffer = (idx >= 1 || totalRuns >= 1)
+      && !state.pendingOpeningBuff
+      && (!ad || typeof ad.shouldOfferSlot !== 'function' || ad.shouldOfferSlot('REWARD_BUFF'));
+    if (shouldOffer) {
+      state.levelIdx = idx;
+      state.preRunBuffReturnPhase = 'PLAYING';
+      state.returnPhase = 'MENU';
+      state.phase = 'PRE_RUN_BUFF';
+      return true;
+    }
+    startLevel(idx);
+    return true;
+  }
+
   function claimPantryRedPacket() {
     if (state.phase !== 'PLAYING' || state.zone !== 2 || !state.pantryRedPacket || !state.pantryRedPacket.active) return false;
     state.pantryRedPacket = null;
@@ -1896,7 +2121,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     const bonus = CONFIG.pantryRedPacketBonus || 35;
     state.salary += bonus;
     if (audio) audio.play('coin', { playbackRate: 1.2, volume: 0.75 });
-    addTip('🧧 热乎八卦红包 +¥' + bonus, '#fde047', 0.26);
+    addTip('🧧 茶水间吃瓜福利 +¥' + bonus, '#fde047', 0.26);
     vibrate('light');
     return true;
   }
@@ -2037,7 +2262,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     }
 
     const fx = opt.fx || {};
-    if (fx.salary) state.salary += fx.salary;
+    const cashGain = (fx.salary || 0) + (fx.cash || 0);
+    if (cashGain) addRunSalary(cashGain);
     if (fx.pocket) state.pocketCash += fx.pocket;
     if (fx.banwei) state.banwei = clamp(state.banwei + fx.banwei, 0, 100);
     if (fx.suspicion) state.suspicion = clamp(state.suspicion + fx.suspicion, 0, 100);
@@ -2061,12 +2287,12 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (fx.legalCoverSec) state.legalCoverLeft = Math.max(state.legalCoverLeft, fx.legalCoverSec);
     if (fx.delayBossSec && state.bossState === 'BACK') state.bossTimer += fx.delayBossSec;
     if (fx.stunBossSec) state.bossStunLeft = Math.max(state.bossStunLeft, fx.stunBossSec);
-    if (fx.healHeart) {
+    if (fx.healHeart || fx.heal) {
       if (state.caughtCount > 0) {
         state.caughtCount -= 1;
         addTip('❤️ 恢复 1 颗心！', '#4dff9e', 0.30, { lane: 'left' });
       } else if (fx.fullHeartCash) {
-        state.salary += fx.fullHeartCash;
+        addRunSalary(fx.fullHeartCash);
         addTip('💰 满心折现 +¥' + fx.fullHeartCash, '#fde047', 0.30, { lane: 'left' });
       }
     }
@@ -2077,10 +2303,10 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (fx.bankHalfPocket && state.pocketCash >= 2) {
       const half = Math.floor(state.pocketCash * 0.5);
       state.pocketCash -= half;
-      state.salary += half;
+      addRunSalary(half);
       addTip('💼 暂存袋安全落袋 +¥' + half, '#4dff9e', 0.30, { lane: 'right' });
     }
-    if (fx.salary || fx.pocket || fx.fullHeartCash) {
+    if (cashGain || fx.pocket || fx.fullHeartCash) {
       if (audio) audio.play('coin', { volume: 0.7 });
     }
 
@@ -2133,12 +2359,12 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         state.caughtCount -= 1;
         addTip('🍗 鸡腿回血！恢复 1 颗心 + 班味清零', '#4dff9e', 0.34, { lane: 'left' });
       } else {
-        state.salary += 40;
-        addTip('🍗 满心加餐补贴 +¥40 + 班味清零', '#fde047', 0.34, { lane: 'left' });
+        addRunSalary(20);
+        addTip('🍗 满心加餐补贴 +¥20 + 班味清零', '#fde047', 0.34, { lane: 'left' });
       }
-      state.lunchAfternoonBonus = 0.20;
+      state.lunchAfternoonBonus = CONFIG.lunchAfternoonBonus || 0.12;
       tryUnlockCodex('lunch_leg');
-      showBanner('🍱 午休干饭模式开启！零抓包自由活动（下午收益+20%）！', '#d97706', 3.4);
+      showBanner('🍱 午休干饭模式开启！零抓包自由活动（下午收益+12%）！', '#d97706', 3.4);
       setPlayerSpeech(PLAYER_SPEECH.lunchStart, 2.4);
     } else if (idx === 1) {
       const partnerId = (lv.zoneNpcs && lv.zoneNpcs[1]) || 'npc_colleague';
@@ -2154,13 +2380,69 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     } else {
       state.ultEnergy = 100;
       state.ultReadyNotified = true;
-      state.salary += 40;
-      showBanner('😴 撸猫午睡充能！大招 100% + 午休补贴 +¥40！', '#0284c7', 3.4);
+      addRunSalary(25);
+      showBanner('😴 撸猫午睡充能！大招 100% + 午休补贴 +¥25！', '#0284c7', 3.4);
       setPlayerSpeech(PLAYER_SPEECH.lunchStart, 2.4);
     }
     if (audio) audio.play('coin', { playbackRate: 1.2, volume: 0.75 });
     vibrate('medium');
     return true;
+  }
+
+  function chooseLunchAllInAd() {
+    if (state.phase !== 'LUNCH_CHOICE' || state.popupLockTimer > 0) return Promise.resolve({ ok: false });
+    function applyLunchAll() {
+      const lv = LEVELS[state.levelIdx];
+      state.lunchBreakTotal = CONFIG.lunchBreakSec || 6.5;
+      state.lunchBreakLeft = state.lunchBreakTotal;
+      state.lunchMode = 'eat';
+      state.lunchEggTimer = 0.6;
+      state.bossZone = -1;
+      state.bossState = 'BACK';
+      state.bossWarnProgress = 0;
+      state.bossShadowProximity = 0;
+      state.vignetteAlpha = 0;
+      state.npcChatCooldown = 0;
+      state.activeEvent = null;
+      state.reverseBufferLeft = 0;
+      state.reverseLeft = 0;
+      state.reverseGraceLeft = 0;
+      state.eventSalaryMult = 1.0;
+      syncSlacking();
+      state.phase = 'PLAYING';
+
+      state.banwei = 0;
+      if (state.caughtCount > 0) state.caughtCount -= 1;
+      else addRunSalary(20);
+      state.lunchAfternoonBonus = CONFIG.lunchAfternoonBonus || 0.12;
+      const partnerId = (lv.zoneNpcs && lv.zoneNpcs[1]) || 'npc_colleague';
+      addNpcBond(partnerId, 1);
+      state.openingShieldCharges += 1;
+      state.ultEnergy = 100;
+      state.ultReadyNotified = true;
+      addRunSalary(25);
+      tryUnlockCodex('lunch_leg');
+      if (audio) {
+        audio.play('adRewardFanfare', { volume: 0.9 });
+        audio.play('lunchBell', { volume: 0.85 });
+      }
+      playRoleVoice('voice_lunch_all_in', 'player', 0.5, { force: true });
+      triggerRewardBurst();
+      showBanner('👑 午休我全都要！回心+挡枪盾+满大招+¥25！', '#d97706', 3.8);
+      setPlayerSpeech(PLAYER_SPEECH.lunchStart, 2.4);
+      vibrate('medium');
+    }
+    if (!ad || typeof ad.showLunchAllAd !== 'function') {
+      applyLunchAll();
+      return Promise.resolve({ ok: true, rewarded: true });
+    }
+    return ad.showLunchAllAd({
+      title: '三样午休我全都要（回心+盾+满大招+¥25）',
+      onReward: applyLunchAll,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
+    });
   }
 
   function startOffworkAnim() {
@@ -2232,23 +2514,37 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (state.phase !== 'RESULT' || state.doubleSalaryUsed) return Promise.resolve({ ok: false });
     function applyDouble() {
       state.doubleSalaryUsed = true;
-      const bonus = Math.floor(state.salary);
-      state.salary = bonus * 2;
-      state.lastRunCoinsEarned = Math.floor(state.salary);
       const lv = LEVELS[state.levelIdx];
-      const starTargets = lv.starTargets || [Math.floor(lv.target * 0.65), lv.target, Math.floor(lv.target * 1.4)];
-      let newStars = 0;
-      if (state.salary >= starTargets[2]) newStars = 3;
-      else if (state.salary >= starTargets[1]) newStars = 2;
-      else if (state.salary >= starTargets[0]) newStars = 1;
-      if (newStars >= 2) {
-        state.won = true;
-        state.targetMet = true;
+      const starTargets = lv.starTargets || [Math.round(lv.target * 0.7), lv.target, Math.round(lv.target * 1.3)];
+      const curSal = Math.floor(state.salary);
+      const isCloseFail = !state.won && state.failedByStarGate && (starTargets[0] - curSal <= Math.ceil(starTargets[0] * 0.15));
+      const isCaughtFail = !state.won && !state.failedByStarGate;
+      const canUpgradePass = state.won || isCloseFail;
+
+      let nextSal = curSal * 2;
+      if (isCloseFail) {
+        nextSal = Math.max(starTargets[0], curSal * 2);
       }
-      state.stars = Math.max(state.stars || 0, newStars);
-      if (state.won) {
-        storage.recordLevel(lv.id, state.stars, true);
+      const bonus = Math.max(0, nextSal - curSal);
+      state.salary = nextSal;
+      state.lastRunCoinsEarned = Math.floor(state.salary);
+
+      if (canUpgradePass) {
+        let newStars = 0;
+        if (state.salary >= starTargets[2]) newStars = 3;
+        else if (state.salary >= starTargets[1]) newStars = 2;
+        else if (state.salary >= starTargets[0]) newStars = 1;
+        if (newStars >= 1) {
+          state.won = true;
+          state.failedByStarGate = false;
+          state.targetMet = state.salary >= starTargets[1];
+        }
+        state.stars = Math.max(state.stars || 0, newStars);
+        if (state.won && !state.endlessMode) {
+          storage.recordLevel(lv.id, state.stars, true);
+        }
       }
+
       if (typeof storage.recordSalary === 'function') {
         storage.recordSalary(bonus, state.titleInfo ? state.titleInfo.title : '带薪摸鱼王');
       }
@@ -2258,7 +2554,17 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       storage.saveScore(state.playerName, state.salary, state.titleInfo ? state.titleInfo.title : '摸鱼达人');
       state.scoreSaved = true;
       syncTasksFromStorage();
-      addTip('💰 工资翻倍成功！¥' + Math.floor(state.salary), '#ffd166');
+      if (audio) audio.play('adRewardFanfare', { volume: 0.9 });
+      playRoleVoice('voice_ad_double_cheer', 'player', 0.5, { force: true });
+      triggerRewardBurst();
+      addTip(
+        isCaughtFail
+          ? ('💰 已保住并双倍入账 ¥' + Math.floor(state.salary) + ' 金币（未过关不升星）')
+          : (isCloseFail ? ('🎉 补齐过关成功！¥' + Math.floor(state.salary)) : ('💰 工资翻倍成功！¥' + Math.floor(state.salary))),
+        '#ffd166',
+        0.30,
+        { lane: 'center' }
+      );
       vibrate('medium');
     }
 
@@ -2267,8 +2573,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       return Promise.resolve({ ok: true, rewarded: true });
     }
     return ad.showDoubleSalaryAd({
-      title: '看激励视频本局工资翻倍',
-      onReward: applyDouble
+      title: '看激励视频本局工资翻倍 / 补齐过关',
+      onReward: applyDouble,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
     });
   }
 
@@ -2278,7 +2587,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     function applyBuff() {
       state.pendingOpeningBuff = buffId;
       const b = OPENING_BUFFS.find(function (x) { return x.id === buffId; });
+      if (audio) audio.play('adRewardFanfare', { volume: 0.85 });
       addTip('已装配开局增益：' + (b ? b.name : buffId), '#4dff9e');
+      if (state.phase === 'PRE_RUN_BUFF') {
+        startLevel(state.levelIdx);
+      }
     }
     if (!ad || typeof ad.showOpeningBuffAd !== 'function') {
       applyBuff();
@@ -2286,12 +2599,21 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     }
     return ad.showOpeningBuffAd(buffId, {
       title: '看激励视频领开局增益',
-      onReward: applyBuff
+      onReward: applyBuff,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
     });
   }
 
   function clearOpeningBuff() {
     state.pendingOpeningBuff = null;
+  }
+
+  function toggleWardrobePose() {
+    state.wardrobePreviewPose = state.wardrobePreviewPose === 'work' ? 'slack' : 'work';
+    if (audio) audio.play('bubble', { volume: 0.7 });
+    return true;
   }
 
   function requestSkinTrialAd(skinId) {
@@ -2302,7 +2624,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         storage.grantSkinTrial(skinId);
       }
       state.activeSkinId = skinId;
-      addTip('试用皮肤生效：' + skin.ico + skin.name + '（本局可用）', '#ffd166');
+      state.justActivatedTrialSkin = skin;
+      if (audio) audio.play('skinEquip', { volume: 0.9 });
+      if (skin.voiceKey) playRoleVoice(skin.voiceKey, 'player', 0.5, { force: true });
+      triggerRewardBurst();
+      addTip('✅ ' + skin.ico + skin.name + '试用已激活（已穿戴生效）', '#4dff9e', 0.30, { lane: 'center' });
     }
     if (!ad || typeof ad.showSkinTrialAd !== 'function') {
       applyTrial();
@@ -2310,13 +2636,21 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     }
     return ad.showSkinTrialAd(skinId, {
       title: '看激励视频试用限定皮肤 1 局',
-      onReward: applyTrial
+      onReward: applyTrial,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
     });
   }
 
   function equipSkin(skinId) {
     if (typeof storage.equipSkin === 'function' && storage.equipSkin(skinId)) {
       state.activeSkinId = skinId;
+      const skin = SKINS.find(function (s) { return s.id === skinId; });
+      if (audio) audio.play('skinEquip', { volume: 0.9 });
+      if (skin && skin.voiceKey) playRoleVoice(skin.voiceKey, 'player', 0.5, { force: true });
+      triggerRewardBurst();
+      if (skin) addTip('✨ 已换装：' + skin.ico + ' ' + skin.name, '#fde047', 0.30, { lane: 'center' });
       return true;
     }
     return false;
@@ -2437,6 +2771,63 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       addTip('🎁 签到成功：' + res.reward.label, '#fde047', 0.28);
     }
     return res;
+  }
+
+  function claimDailyCheckinDoubleAd() {
+    if (typeof storage.canUseDailyAd === 'function' && !storage.canUseDailyAd('checkinDouble')) {
+      addTip('今日签到双倍已使用过啦', '#94a3b8', 0.30);
+      return Promise.resolve({ ok: false });
+    }
+    const cs = typeof storage.getCheckinState === 'function' ? storage.getCheckinState() : null;
+    if (!cs || !cs.canClaim) return Promise.resolve({ ok: false });
+    function applyDoubleCheckin() {
+      const res = storage.claimCheckin();
+      if (res && res.ok) {
+        if (typeof storage.markDailyAdUsed === 'function') storage.markDailyAdUsed('checkinDouble');
+        if (res.reward && res.reward.type === 'coins' && typeof storage.addWalletCoins === 'function') {
+          storage.addWalletCoins(res.reward.amount || 0);
+        } else if (typeof storage.addWalletCoins === 'function') {
+          storage.addWalletCoins(200);
+        }
+        if (audio) audio.play('adRewardFanfare', { volume: 0.9 });
+        triggerRewardBurst();
+        addTip('🎁 双倍签到福利已入账！', '#fde047', 0.28);
+      }
+    }
+    if (!ad || typeof ad.showCheckinDoubleAd !== 'function') {
+      applyDoubleCheckin();
+      return Promise.resolve({ ok: true, rewarded: true });
+    }
+    return ad.showCheckinDoubleAd({
+      title: '看视频双倍领取今日签到福利',
+      onReward: applyDoubleCheckin,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
+    });
+  }
+
+  function retryChallengeAd() {
+    if (typeof storage.canUseDailyAd === 'function' && !storage.canUseDailyAd('challengeAd')) {
+      addTip('今日挑战激励次数已用完', '#94a3b8', 0.30);
+      return Promise.resolve({ ok: false });
+    }
+    function applyRetry() {
+      if (typeof storage.markDailyAdUsed === 'function') storage.markDailyAdUsed('challengeAd');
+      startDailyChallenge();
+      if (audio) audio.play('adRewardFanfare', { volume: 0.85 });
+    }
+    if (!ad || typeof ad.showChallengeAd !== 'function') {
+      applyRetry();
+      return Promise.resolve({ ok: true, rewarded: true });
+    }
+    return ad.showChallengeAd({
+      title: '看视频再战今日摸鱼挑战',
+      onReward: applyRetry,
+      onFail: function (res) {
+        addTip((res && res.friendlyMsg) || '老板把网线拔了，稍后再试', '#fca5a5', 0.34, { lane: 'center' });
+      }
+    });
   }
 
   function startDailyChallenge() {
@@ -2764,7 +3155,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       if (state.centerCue.remain <= 0) state.centerCue = null;
     }
 
-    // 茶水间每 12 秒冒出热乎八卦红包
+    // 茶水间每 12 秒冒出茶水间福利
     if (state.zone === 2) {
       if (state.pantryRedPacket && state.pantryRedPacket.active) {
         state.pantryRedPacket.remainSec -= dt;
@@ -2803,12 +3194,12 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         const range = CONFIG.universalEggInterval || [5.5, 7.5];
         state.universalEggTimer = randRange(range[0], range[1]);
         if (state.zone >= 1 && Math.random() < 0.45) {
-          if (state.zone === 1) spawnSceneEgg('colleague_coffee', '☕', '同事冰美式 +¥40', '#db2777', 5.8, false);
-          else if (state.zone === 2) spawnSceneEgg('gossip_packet', '🧧', '热乎八卦红包 +¥45', '#d97706', 5.8, false);
-          else spawnSceneEgg('cat_paw', '🐾', '橘猫幸运爪 +¥50暂存', '#0284c7', 5.8, false);
+          if (state.zone === 1) spawnSceneEgg('colleague_coffee', '☕', '同事冰美式 +¥14', '#db2777', 5.8, false);
+          else if (state.zone === 2) spawnSceneEgg('gossip_packet', '🧧', '茶水间福利 +¥14', '#d97706', 5.8, false);
+          else spawnSceneEgg('cat_paw', '🐾', '橘猫幸运爪 +¥16暂存', '#0284c7', 5.8, false);
         } else {
           const uPool = [
-            { kind: 'dept_redpacket', ico: '🧧', label: '部门抢红包 +¥55', color: '#dc2626' },
+            { kind: 'dept_redpacket', ico: '🧧', label: '部门福利 +¥16', color: '#dc2626' },
             { kind: 'iced_milktea', ico: '🧋', label: '突袭冰奶茶 清班味', color: '#0284c7' },
             { kind: 'koi_fish', ico: '🐟', label: '咸鱼锦鲤 大招+30%', color: '#d97706' },
             { kind: 'mystery_box', ico: '📦', label: '神秘快递盲盒', color: '#7c3aed' }
@@ -2997,7 +3388,12 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       }
       if (state.reverseBufferLeft <= 0) {
         state.reverseLeft = CONFIG.reverseDuration;
-        state.reverseGraceLeft = 0.8;
+        state.reverseGraceLeft = lv.id >= 3 ? 1.0 : 0.8;
+        if (lv.id >= 3 && typeof storage.isGuideSeen === 'function' && !storage.isGuideSeen('l3Reverse')) {
+          storage.markGuideSeen('l3Reverse');
+          state.l3ReverseTipShown = true;
+          state.centerCue = { text: '松手赚钱 · 按住装忙！', color: '#c084fc', remain: 1.5, total: 1.5 };
+        }
         if (state.activeEvent) {
           state.activeEvent.inBuffer = false;
           state.activeEvent.bufferRemain = 0;
@@ -3084,6 +3480,10 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
             playRoleVoice(getNpcVoiceName(npcId), 'npc', 5.0);
           }
         }
+        if (state.zone === 3 && !state.l2RestTipShown) {
+          state.l2RestTipShown = true;
+          addTip('🛋️ 这里赚得快，但要回工位才落袋！', '#38bdf8', 0.30, { lane: 'right' });
+        }
         updateTasks();
       } else if (wm.stage === 'enter' && wm.elapsed >= wm.enterDur) {
         state.walkMove = null;
@@ -3104,6 +3504,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
 
     // ---------- 老板 4 状态 AI：BACK -> WARN -> FAKEOUT / STARE -> BACK ----------
     const highSusp = state.suspicion >= (CONFIG.highSuspicionThreshold || 70);
+    if (highSusp && lv.id >= 3 && !state.highSuspTipShown && typeof storage.isGuideSeen === 'function' && !storage.isGuideSeen('highSusp')) {
+      state.highSuspTipShown = true;
+      storage.markGuideSeen('highSusp');
+      addTip('⚠️ 怀疑太高会加速回头！松手装忙降怀疑', '#fca5a5', 0.26, { lane: 'left' });
+    }
     const moodSpdMult = state.bossMood === 'relaxed' ? 0.85 : (state.bossMood === 'angry' ? 1.18 : 1.0);
     const moodWarnDelta = state.bossMood === 'relaxed' ? 0.15 : (state.bossMood === 'angry' ? -0.12 : 0);
     const bossSpd = lv.bossSpeed
@@ -3157,6 +3562,16 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       state.bossTimer = Math.max(state.bossTimer, 0.45);
     }
 
+    if (state.bossState === 'WARN') {
+      const slowMoMult = (lv.id === 1 && state.l1FirstWarnSlowMoLeft > 0) ? 0.55 : 1.0;
+      if (lv.id === 1 && state.l1FirstWarnSlowMoLeft > 0) {
+        state.l1FirstWarnSlowMoLeft = Math.max(0, state.l1FirstWarnSlowMoLeft - dt);
+      }
+      if (slowMoMult < 1.0) {
+        state.bossTimer += dt * (1 - slowMoMult);
+      }
+    }
+
     if (state.bossState === 'BACK') {
       state.bossWarnProgress = 0;
       state.bossWarnCue = '';
@@ -3173,6 +3588,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         state.bossDodgedThisStare = false;
         state.bossClutchTriggeredThisWarn = false;
         state.bossSpeech = null;
+        if (lv.id === 1 && !state.l1FirstWarnDone) {
+          state.l1FirstWarnDone = true;
+          state.l1FirstWarnSlowMoLeft = 0.45;
+          state.centerCue = { text: '松手！', color: '#ef4444', remain: Math.max(0.85, warnDur), total: Math.max(0.85, warnDur) };
+        }
         const fakeProb = (state.dailyChallengeActive && typeof state.dailyChallengeActive.fakeoutOverride === 'number')
           ? state.dailyChallengeActive.fakeoutOverride
           : (lv.isTutorial
@@ -3299,22 +3719,24 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.streakDoubleThreshold = t2;
 
     const baseGlobalMult = (1 + upLv('fishBag') * 0.10 + gearLv('privacyFilm') * 0.12)
+      * (lv.levelPayMult || 1.0)
       * (hasLightRogue('baseBoost') ? 1.25 : 1.0)
+      * (state.activeOpeningBuff === 'golden_keyboard' ? 1.35 : 1.0)
       * (state.americanoDoubleLeft > 0 ? 2.0 : 1.0)
-      * (state.afternoonTeaLeft > 0 ? 1.5 : 1.0)
-      * (state.finalSprintActive ? 2.0 : 1.0)
+      * (state.afternoonTeaLeft > 0 ? (CONFIG.afternoonTeaMult || 1.25) : 1.0)
+      * (state.finalSprintActive ? (CONFIG.finalSprintMult || 1.45) : 1.0)
       * (state.goldRushLeft > 0 ? (lv.goldRushMult || 3.0) : 1.0)
       * (state.ultActiveLeft > 0 && state.ultActiveId === 'blue_screen' ? 2.0 : 1.0)
       * (state.endlessMode ? (state.endlessMult || 1.5) : 1.0)
-      * (state.fullBellyLeft > 0 ? 2.5 : 1.0)
-      * (state.tunnelDarkLeft > 0 ? 3.0 : 1.0)
-      * (state.galaStageLeft > 0 ? 2.5 : 1.0)
-      * (mech === 'elevator' && state.bossState === 'BACK' ? 2.2 : 1.0)
+      * (state.fullBellyLeft > 0 ? 1.8 : 1.0)
+      * (state.tunnelDarkLeft > 0 ? (2.0 * ((state.npcBond && state.npcBond.npc_train_steward >= 3) ? 1.2 : 1.0)) : 1.0)
+      * (state.galaStageLeft > 0 ? 1.8 : 1.0)
+      * (mech === 'elevator' && state.bossState === 'BACK' ? 1.6 : 1.0)
       * (state.chatSpeedBoostLeft > 0 ? (state.chatSpeedBoostMult || 1.15) : 1.0)
-      * (state.emperorShowtimeLeft > 0 ? 2.0 : 1.0)
+      * (state.emperorShowtimeLeft > 0 ? (CONFIG.emperorShowtimeMult || 1.5) : 1.0)
       * (1 + (state.lunchAfternoonBonus || 0))
       * ((state.npcBond && state.npcBond.npc_hr_sister >= 3) ? 1.20 : 1.0)
-      * (state.l1SprintBannerShown && lv.id === 1 ? 1.5 : 1.0)
+      * (state.l1SprintBannerShown && lv.id === 1 ? (CONFIG.l1SprintMult || 1.30) : 1.0)
       * ((state.dailyChallengeActive && state.dailyChallengeActive.salaryMult) || 1.0)
       * (typeof storage.getSlackCodexState === 'function' ? storage.getSlackCodexState().bonusMult : 1.0)
       * (state.eventSalaryMult || 1.0);
@@ -3333,7 +3755,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       if (state.isSlacking) {
         state.zoneTimes[state.zone] += dt;
         const lunchRate = state.zone === 1 ? CONFIG.colleagueRate : (state.zone === 2 ? CONFIG.pantryRate : (state.zone === 3 ? CONFIG.restRate : CONFIG.deskRate));
-        state.salary += lunchRate * 0.6 * dt;
+        addRunSalary(lunchRate * (lv.levelPayMult || 1.0) * 0.35 * dt);
         addUltEnergy(6 * dt);
       } else {
         addUltEnergy(4 * dt);
@@ -3367,8 +3789,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
         : (state.comboTier === 2 ? (CONFIG.suspicionRiseSlackT2 || 11.0) : (CONFIG.suspicionRiseSlackT1 || 5.5));
       state.suspicion = clamp(state.suspicion + slackSuspRate * suspDef * dt, 0, 100);
 
-      const greedMult = state.comboTier === 3 ? 3.0 : (state.comboTier === 2 ? 2.0 : 1.0);
-      const mult = Math.min(CONFIG.maxSalaryMult || 3.5, baseGlobalMult * (greedMult + (state.clutchBonusMult || 0)));
+      const greedMult = state.comboTier === 3 ? 2.2 : (state.comboTier === 2 ? 1.65 : 1.0);
+      const mult = Math.min(CONFIG.maxSalaryMult || 2.0, baseGlobalMult * (greedMult + (state.clutchBonusMult || 0)));
 
       state.coinSfxTimer -= dt;
       if (state.coinSfxTimer <= 0) {
@@ -3388,7 +3810,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       if (state.reverseLeft > 0) tryUnlockCodex('reverse_master');
       if (state.tunnelDarkLeft > 0) tryUnlockCodex('tunnel_slack');
       if (state.zone === 0) {
-        state.salary += CONFIG.deskRate * mult * dt;
+        addRunSalary(CONFIG.deskRate * mult * dt);
         const gymFactor = mech === 'gym_ball' ? 2.0 : 1.0;
         state.banwei = Math.max(0, state.banwei - CONFIG.banweiDropSlack * gymFactor * dt);
         state.fishTimer += dt;
@@ -3400,10 +3822,10 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       } else if (state.zone === 1) {
         const favRate = 10.0 * (1 + upLv('espresso') * 0.15);
         state.colleagueFavor = clamp(state.colleagueFavor + favRate * dt, 0, 100);
-        state.salary += CONFIG.colleagueRate * mult * dt;
+        addRunSalary(CONFIG.colleagueRate * mult * dt);
         state.banwei = Math.max(0, state.banwei - CONFIG.banweiDropColleague * dt);
       } else if (state.zone === 2) {
-        state.salary += CONFIG.pantryRate * mult * dt;
+        addRunSalary(CONFIG.pantryRate * mult * dt);
         state.banwei = Math.max(0, state.banwei - CONFIG.banweiDropSlack * dt);
         state.pantrySlackTime += dt;
         state.pantryIntelLeft = 10.0;
@@ -3565,6 +3987,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       if (state.l1Cameo.elapsed >= state.l1Cameo.dur) state.l1Cameo = null;
     }
 
+    if (state.l1IntroOverlay) {
+      state.l1IntroOverlay.remain = Math.max(0, state.l1IntroOverlay.remain - safeDt);
+      if (state.l1IntroOverlay.remain <= 0) state.l1IntroOverlay = null;
+    }
+
     if (state.phase === 'OFFWORK_ANIM' && state.offworkAnim) {
       state.offworkAnim.elapsed += safeDt;
       state.offworkAnim.confetti.forEach(function (c) {
@@ -3637,6 +4064,14 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     finishRun: finishRun,
     acceptReviveAd: acceptReviveAd,
     declineRevive: declineRevive,
+    acceptComboSaveAd: acceptComboSaveAd,
+    declineComboSave: declineComboSave,
+    chooseLunchAllInAd: chooseLunchAllInAd,
+    dismissZoneTutorial: dismissZoneTutorial,
+    dismissL1Intro: dismissL1Intro,
+    openPreRunBuffOrStart: openPreRunBuffOrStart,
+    claimDailyCheckinDoubleAd: claimDailyCheckinDoubleAd,
+    retryChallengeAd: retryChallengeAd,
     dismissCatchFreeze: dismissCatchFreeze,
     toggleMute: toggleMute,
     claimPantryRedPacket: claimPantryRedPacket,
@@ -3654,6 +4089,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     clearOpeningBuff: clearOpeningBuff,
     requestSkinTrialAd: requestSkinTrialAd,
     equipSkin: equipSkin,
+    toggleWardrobePose: toggleWardrobePose,
+    syncSkinFromStorage: syncSkinFromStorage,
     selectTitle: selectTitle,
     tapVersionForDebug: tapVersionForDebug,
     selectLevelDelta: selectLevelDelta,

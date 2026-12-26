@@ -19,6 +19,10 @@
         "value": "README.md"
       },
       {
+        "type": "file",
+        "value": ".nojekyll"
+      },
+      {
         "type": "suffix",
         "value": ".md"
       }

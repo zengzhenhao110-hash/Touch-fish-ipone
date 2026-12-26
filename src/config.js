@@ -3,7 +3,7 @@
 // ==================== V1 商业化、合规与全局开关 ====================
 const GAME_META = {
   title: '按住摸鱼松手装忙',
-  version: '1.0.0',
+  version: '11.1.0',
   tagline: '按住摸鱼赚钱 · 松手切屏装忙',
   bottomPenaltyCopy: '本周垫底请喝奶茶'
 };
@@ -47,6 +47,20 @@ const ASSET_PATHS = {
   char_malou_slack: 'assets/char_malou_slack.png',
   char_malou_offwork: 'assets/char_malou_offwork.png',
   char_malou_lobby: 'assets/char_malou_lobby.png',
+  char_malou_suit_slack: 'assets/char_malou_suit_slack.png',
+  char_malou_suit_work: 'assets/char_malou_suit_work.png',
+  char_malou_coder_slack: 'assets/char_malou_coder_slack.png',
+  char_malou_coder_work: 'assets/char_malou_coder_work.png',
+  char_malou_balcony_slack: 'assets/char_malou_balcony_slack.png',
+  char_malou_balcony_work: 'assets/char_malou_balcony_work.png',
+  char_malou_suit_run: 'assets/char_malou_suit_run.png',
+  char_malou_coder_run: 'assets/char_malou_coder_run.png',
+  char_malou_balcony_run: 'assets/char_malou_balcony_run.png',
+  char_malou_suit_panic: 'assets/char_malou_suit_panic.png',
+  char_malou_coder_panic: 'assets/char_malou_coder_panic.png',
+  char_malou_balcony_panic: 'assets/char_malou_balcony_panic.png',
+  char_malou_canteen_eat: 'assets/char_malou_canteen_eat.png',
+  char_malou_wfh_pajama: 'assets/char_malou_wfh_pajama.png',
   char_boss_back: 'assets/char_boss_back.png',
   char_boss_front: 'assets/char_boss_front.png',
   boss_female_back: 'assets/boss_female_back.png',
@@ -55,11 +69,25 @@ const ASSET_PATHS = {
   boss_hr_front: 'assets/boss_hr_front.png',
   boss_overtime_back: 'assets/boss_overtime_back.png',
   boss_overtime_front: 'assets/boss_overtime_front.png',
+  boss_chairman_back: 'assets/boss_chairman_back.png',
+  boss_chairman_front: 'assets/boss_chairman_front.png',
+  boss_chairman_angry: 'assets/boss_chairman_angry.jpg',
+  boss_director_back: 'assets/boss_director_back.png',
+  boss_director_front: 'assets/boss_director_front.png',
+  boss_director_angry: 'assets/boss_director_angry.jpg',
   npc_colleague: 'assets/npc_colleague.png',
   npc_pantry_gossip: 'assets/npc_pantry_gossip.png',
   npc_rest_cat: 'assets/npc_rest_cat.png',
   npc_intern: 'assets/npc_intern.png',
   npc_hr_sister: 'assets/npc_hr_sister.png',
+  npc_train_steward: 'assets/npc_train_steward.png',
+  npc_print_tech: 'assets/npc_print_tech.png',
+  npc_canteen_auntie: 'assets/npc_canteen_auntie.png',
+  npc_delivery_bro: 'assets/npc_delivery_bro.png',
+  npc_camp_coach: 'assets/npc_camp_coach.png',
+  npc_live_host: 'assets/npc_live_host.png',
+  npc_wfh_dog: 'assets/npc_wfh_dog.png',
+  npc_gala_mc: 'assets/npc_gala_mc.png',
   char_badge_run: 'assets/char_badge_run.png',
   prop_punch_clock: 'assets/prop_punch_clock.png',
   prop_golden_keyboard: 'assets/prop_golden_keyboard.png',
@@ -69,19 +97,27 @@ const ASSET_PATHS = {
   prop_lunch_bento: 'assets/prop_lunch_bento.png',
   prop_nap_zzz: 'assets/prop_nap_zzz.png',
   prop_codex_badge: 'assets/prop_codex_badge.png',
-  prop_gift_box: 'assets/prop_gift_box.png'
+  prop_gift_box: 'assets/prop_gift_box.png',
+  prop_ad_video_badge: 'assets/prop_ad_video_badge.png',
+  prop_rules_book: 'assets/prop_rules_book.png'
 };
 
 // 广告总配置（统一收敛到 src/ad.js 调用）
 const AD_CONFIG = {
   MOCK_MODE: true, // 上线开通流量主后改为 false
-  MAX_IN_RUN_PROMPTS: 2, // 单局主动引导上限（复活 + 双倍）
+  INTERSTITIAL_ENABLED: false, // 个人主体默认关闭强制插屏
+  BANNER_ENABLED: false,       // 个人主体默认关闭局内 Banner
+  MAX_IN_RUN_PROMPTS: 2, // 单局主动救命引导上限（急救复活 + 连击保护）
   MOCK_DURATION_SEC: 3,
   UNIT_IDS: {
     REWARD_REVIVE: 'adunit-revive-placeholder',
     REWARD_DOUBLE: 'adunit-double-placeholder',
     REWARD_SKIN: 'adunit-skin-placeholder',
     REWARD_BUFF: 'adunit-buff-placeholder',
+    REWARD_COMBO: 'adunit-combo-placeholder',
+    REWARD_LUNCH_ALL: 'adunit-lunch-all-placeholder',
+    REWARD_CHALLENGE: 'adunit-challenge-placeholder',
+    REWARD_CHECKIN: 'adunit-checkin-placeholder',
     INTERSTITIAL: 'adunit-interstitial-placeholder',
     BANNER: 'adunit-banner-placeholder'
   }
@@ -103,10 +139,10 @@ const IAP_CONFIG = {
 const CONFIG = {
   maxCaughtStrikes: 3,       // 被抓 3 次结束（第 3 次可看激励视频复活 1 次）
   baseRoundSec: 65,          // 单局 45~75 秒高频节奏（09:00 -> 18:00）
-  deskRate: 13.0,            // 工位基础摸鱼收益 ¥/秒
-  colleagueRate: 15.0,       // 同事区收益 ¥/秒
-  pantryRate: 14.0,          // 茶水间听八卦收益 ¥/秒
-  restRate: 25.0,            // 休息区 2 倍收益（先进暂存袋，回工位落袋）
+  deskRate: 12.0,            // 工位基础摸鱼收益 ¥/秒
+  colleagueRate: 13.5,       // 同事区收益 ¥/秒
+  pantryRate: 13.0,          // 茶水间听八卦收益 ¥/秒
+  restRate: 15.0,            // 休息区高收益（先进暂存袋，回工位落袋）
   fishInterval: 0.45,
   banweiRiseBusy: 6.0,
   banweiDropSlack: 13.0,
@@ -142,16 +178,22 @@ const CONFIG = {
   npcChatTimeoutSec: 5.0,    // 同事茶话会 5 秒自动选择倒计时
   badgeCatchBonus: 120,      // 18:00 抓住狂奔长腿工牌彩蛋奖金
   pantryRedPacketInterval: 12.0,
-  pantryRedPacketBonus: 35,
+  pantryRedPacketBonus: 14,
   pantryRedPacketLife: 6.5,
   npcChatCooldown: 5.5,      // 同事互动对话冷却
   npcChatLockSec: 0.6,       // 同事互动弹窗防误触锁
-  universalEggInterval: [5.5, 7.5], // 全4区高频彩蛋刷新间隔
+  universalEggInterval: [7.5, 10.5], // 全4区高频彩蛋刷新间隔
   zoneTransitionSec: 0.18,   // 切区横向丝滑转场时长
   walkExitSec: 0.24,         // 模拟真人走过去：① 离场小跑时长
   walkDoorSec: 0.18,         // 模拟真人走过去：② 走廊推镜过门时长
   walkEnterSec: 0.24,        // 模拟真人走过去：③ 推门落位时长
-  maxSalaryMult: 3.5,        // 单帧摸鱼总倍率硬封顶
+  maxSalaryMult: 2.0,        // 单帧摸鱼总倍率硬封顶
+  maxRunCashMult: 1.8,       // 单局现金硬上限（超出 1:1 转为摸鱼积分）
+  finalSprintMult: 1.45,     // 17:30 下班冲刺倍率
+  afternoonTeaMult: 1.25,    // 15:00 下午茶倍率
+  emperorShowtimeMult: 1.5,  // 影帝时刻倍率
+  lunchAfternoonBonus: 0.12, // 午休鸡腿下午收益加成
+  l1SprintMult: 1.30,        // 第 1 关 17:30 新人冲刺倍率
   lunchBreakSec: 6.5,        // 12:00-14:00 午休干饭自由期时长
   lunchProgress: 0.333,      // 触发 12:00 午休时间节点的进度
   offworkAnimSec: 2.6,       // 18:00 光速打卡下班演出时长
@@ -255,6 +297,32 @@ const BOSS_PROFILES = {
     lunchLeaveQuote: '服务器先跑着，我去吃碗牛肉面，两点回来发版！',
     lunchReturnQuote: '两点了！谁刚才把测试服重启了？！',
     patrolQuote: '需求没做完？先加个班把接口联调了吧…'
+  },
+  director: {
+    id: 'director',
+    name: '冷面总监·K姐',
+    backKey: 'boss_director_back',
+    frontKey: 'boss_director_front',
+    angryKey: 'boss_director_angry',
+    trait: '镜头查岗极敏锐，爱杀回马枪',
+    catchFine: 0,
+    offworkQuote: '别溜！直播间复盘流量表还没交！',
+    lunchLeaveQuote: '午休两小时！两点开播前把脚本全过一遍！',
+    lunchReturnQuote: '倒计时准备开播！谁在镜头边缘发呆呢？！',
+    patrolQuote: 'GMV 曲线怎么还没拉起来？谁在后台划水？'
+  },
+  chairman: {
+    id: 'chairman',
+    name: '董事长·董总',
+    backKey: 'boss_chairman_back',
+    frontKey: 'boss_chairman_front',
+    angryKey: 'boss_chairman_angry',
+    trait: '终极威压，盯人极久且二段假回头',
+    catchFine: 0,
+    offworkQuote: '慢着！全员年终总结致辞还没听完呢！',
+    lunchLeaveQuote: '大家吃好喝好，下午两点咱们继续冲刺年度目标！',
+    lunchReturnQuote: '两点钟了！精神抖擞起来，我在主席台看着呢！',
+    patrolQuote: '年终奖发多少，就看各位今天表现了…'
   }
 };
 
@@ -345,6 +413,124 @@ const NPC_PROFILES = {
       '蹭蹭裤脚，给你加个幸运 Buff 喵',
       '晒太阳才是猫生正经事喵~',
       '本猫宣布今天全员提前下班喵！'
+    ]
+  },
+  npc_train_steward: {
+    id: 'npc_train_steward',
+    name: '乘务姐姐·小琳',
+    ico: '🚄',
+    bubbleColor: '#0284c7',
+    spriteKey: 'npc_train_steward',
+    chatGroup: 'buddy',
+    voiceKey: 'voice_npc_train',
+    bondPassive: '满级被动：隧道暗屏收益额外 +20%',
+    idleLines: [
+      '前方进长隧道，快抓紧摸鱼！',
+      '高铁信号一断，老板根本查不了岗~',
+      '需要热美式还是盲盒盒饭呀？',
+      '商务座老周刚才戴上降噪耳机啦',
+      '还有两站就到，沉住气继续摸！',
+      '餐车推过去帮你挡一下过道~',
+      '出差报销单记得找我盖章哦',
+      '隧道里漆黑一片，双倍工资冲！'
+    ]
+  },
+  npc_print_tech: {
+    id: 'npc_print_tech',
+    name: 'IT运维老铁·阿明',
+    spriteKey: 'npc_print_tech',
+    chatGroup: 'buddy',
+    voiceKey: 'voice_npc_print',
+    bondPassive: '满级被动：挡枪与预警延长效果 +25%',
+    idleLines: [
+      '别慌，我刚给老板电脑推了个系统大更新！',
+      '复印机卡纸我故意慢修，给你挡住过道~',
+      '路由器后台显示老板往这边过来了！',
+      '机械键盘拿去敲，哒哒响最像加班！'
+    ]
+  },
+  npc_canteen_auntie: {
+    id: 'npc_canteen_auntie',
+    name: '食堂王阿姨',
+    spriteKey: 'npc_canteen_auntie',
+    chatGroup: 'buddy',
+    voiceKey: 'voice_npc_canteen',
+    bondPassive: '满级被动：午休与食堂补贴额外 +20%',
+    idleLines: [
+      '小伙子瘦了，阿姨这勺大鸡腿稳稳给你颠满！',
+      '嘘！陈主管刚才也在左边窗口打菜呢~',
+      '后厨刚出锅炸鸡柳，我给你留了半份！',
+      '吃饱喝足才有力气摸鱼嘛！'
+    ]
+  },
+  npc_delivery_bro: {
+    id: 'npc_delivery_bro',
+    name: '外卖小哥·阿飞',
+    spriteKey: 'npc_delivery_bro',
+    chatGroup: 'buddy',
+    voiceKey: 'voice_npc_delivery',
+    bondPassive: '满级被动：电梯/切区跑动移速 +15%',
+    idleLines: [
+      '兄弟别慌，我帮你把电梯开门键按住三秒！',
+      '今天满减多两张免单券，分你一张！',
+      '林总刚才在 8 楼等电梯呢，先收手机！',
+      '五星好评给我点一个，祝你准点下班！'
+    ]
+  },
+  npc_camp_coach: {
+    id: 'npc_camp_coach',
+    name: '团建教练·阿凯',
+    spriteKey: 'npc_camp_coach',
+    chatGroup: 'buddy',
+    voiceKey: 'voice_npc_camp',
+    bondPassive: '满级被动：鼓掌/狂欢期收益 +15%',
+    idleLines: [
+      '掌声响起来！老板画饼你就使劲鼓掌！',
+      '下一个破冰游戏，我把你分到最划水那组！',
+      '老吴拿小喇叭过来了，我吹哨帮你岔开他！',
+      '草坪吹风比坐工位舒服多了对吧！'
+    ]
+  },
+  npc_live_host: {
+    id: 'npc_live_host',
+    name: '带货主播·薇薇',
+    spriteKey: 'npc_live_host',
+    chatGroup: 'gossip',
+    voiceKey: 'voice_npc_live',
+    bondPassive: '满级被动：直播间弹幕福袋 +25%',
+    idleLines: [
+      '三二一上链接！顺手领个部门福利再继续摸！',
+      '站补光灯灯架后面，摄像头完全拍不到你！',
+      '我有前置广角镜，K姐一抬脚我就提醒你！',
+      '家人们刷波弹幕，老板看数据正入迷呢！'
+    ]
+  },
+  npc_wfh_dog: {
+    id: 'npc_wfh_dog',
+    name: '居家柴犬·旺财',
+    spriteKey: 'npc_wfh_dog',
+    chatGroup: 'cat',
+    voiceKey: 'voice_npc_dog',
+    bondPassive: '满级被动：居家班味下降翻倍+每局免抓+1',
+    idleLines: [
+      '汪汪！（旺财叼着拖鞋蹭你腿，让你歇会儿~）',
+      '汪！（旺财听见视频连线响了，提前报警！）',
+      '呜~汪！（旺财从沙发底叼出个私房福利！）',
+      '呼噜呼噜…（一人一狗居家躺平就是爽！）'
+    ]
+  },
+  npc_gala_mc: {
+    id: 'npc_gala_mc',
+    name: '年会司仪·大鹏',
+    spriteKey: 'npc_gala_mc',
+    chatGroup: 'gossip',
+    voiceKey: 'voice_npc_gala',
+    bondPassive: '满级被动：尾牙抽奖福利翻倍',
+    idleLines: [
+      '让我们掌声有请今晚的摸鱼特等奖得主！',
+      '下一轮抽奖我悄悄把你名字多塞两张！',
+      '台上黑灯敬酒呢，台下抓紧全速摸！',
+      '佛跳墙刚上桌，吃完更有劲冲 18:00！'
     ]
   }
 };
@@ -511,7 +697,7 @@ const SCENE_LAYOUT = {
 // 10 大关卡（覆盖原有工位/老板室 + 10 大新职场场景轮换）
 const LEVELS = [
   {
-    id: 1, name: '周一淡淡的死感', zone0Name: '工位', duration: 28, target: 190, starTargets: [120, 190, 240],
+    id: 1, name: '周一淡淡的死感', zone0Name: '工位', duration: 28, target: 220, starTargets: [155, 220, 285], levelPayMult: 1.00,
     bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.08, warnTime: 1.15, stareTime: 1.85,
     eventInterval: [18, 24], fakeoutChance: 0.0, fakeoutLateChance: 0.08,
     zonesUnlocked: false, isTutorial: true, tutorialDuration: 12, tutorialFreeCatches: 2,
@@ -522,9 +708,9 @@ const LEVELS = [
     theme: { bgTop: '#172338', bgBot: '#24344d', wall: '#2c3d59', accent: '#60a5fa', weather: 'cloud' }
   },
   {
-    id: 2, name: '周二画饼大办公室', zone0Name: '老板室', duration: 52, target: 520, starTargets: [340, 520, 740],
-    bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.12, warnTime: 1.08, stareTime: 2.50,
-    eventInterval: [14, 19], fakeoutChance: 0.14, fakeoutLateChance: 0.15,
+    id: 2, name: '周二画饼大办公室', zone0Name: '老板室', duration: 52, target: 520, starTargets: [365, 520, 675], levelPayMult: 0.78,
+    bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.12, warnTime: 1.05, stareTime: 2.50,
+    eventInterval: [14, 19], fakeoutChance: 0.12, fakeoutLateChance: 0.15,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: false, snitchEnabled: false, eventRateMult: 1.0, badgeSpeedMult: 1.0,
     mainBg: 'bg_boss_office', mechanic: 'npc_zones',
@@ -533,91 +719,91 @@ const LEVELS = [
     theme: { bgTop: '#2e1d14', bgBot: '#43281b', wall: '#4e3224', accent: '#fb923c', weather: 'steam' }
   },
   {
-    id: 3, name: '神秘复印室奇遇', zone0Name: '复印室', duration: 54, target: 650, starTargets: [420, 650, 920],
-    bossKey: 'lin', bossName: '林总', bossSpeed: 1.20, warnTime: 0.96, stareTime: 2.30,
-    eventInterval: [14, 19], fakeoutChance: 0.24, fakeoutLateChance: 0.24,
+    id: 3, name: '神秘复印室奇遇', zone0Name: '复印室', duration: 54, target: 650, starTargets: [455, 650, 845], levelPayMult: 0.98,
+    bossKey: 'lin', bossName: '林总', bossSpeed: 1.25, warnTime: 0.95, stareTime: 2.30,
+    eventInterval: [14, 19], fakeoutChance: 0.18, fakeoutLateChance: 0.24,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: false, eventRateMult: 1.05, badgeSpeedMult: 1.1,
     mainBg: 'bg_print_room', mechanic: 'print_jam',
-    zoneNpcs: { 1: 'npc_intern', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_print_tech', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
     sceneTag: 'meeting_room',
     theme: { bgTop: '#2a121b', bgBot: '#401826', wall: '#4a1f2e', accent: '#fb7185', weather: 'alert' }
   },
   {
-    id: 4, name: '员工食堂抢鸡腿', zone0Name: '食堂', duration: 56, target: 720, starTargets: [460, 720, 1020],
+    id: 4, name: '员工食堂抢鸡腿', zone0Name: '食堂', duration: 56, target: 720, starTargets: [505, 720, 935], levelPayMult: 1.14,
     bossKey: 'hr', bossName: '考勤HR·陈主管', bossSpeed: 1.26, warnTime: 0.88, stareTime: 2.40,
     eventInterval: [13, 18], fakeoutChance: 0.22, fakeoutLateChance: 0.22,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: false, eventRateMult: 1.15, badgeSpeedMult: 1.15,
     mainBg: 'bg_canteen', mechanic: 'canteen_leg',
-    zoneNpcs: { 1: 'npc_colleague', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_canteen_auntie', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
     sceneTag: 'milktea',
     theme: { bgTop: '#2c1f10', bgBot: '#4a3216', wall: '#573b1a', accent: '#fbbf24', weather: 'neon' }
   },
   {
-    id: 5, name: '早高峰电梯博弈', zone0Name: '电梯间', duration: 58, target: 850, starTargets: [550, 850, 1200],
-    bossKey: 'lin', bossName: '林总', bossSpeed: 1.32, warnTime: 0.82, stareTime: 2.40,
-    eventInterval: [13, 18], fakeoutChance: 0.28, fakeoutLateChance: 0.28,
+    id: 5, name: '早高峰电梯博弈', zone0Name: '电梯间', duration: 58, target: 850, starTargets: [595, 850, 1105], levelPayMult: 1.50,
+    bossKey: 'lin', bossName: '林总', bossSpeed: 1.32, warnTime: 0.80, stareTime: 2.40,
+    eventInterval: [13, 18], fakeoutChance: 0.26, fakeoutLateChance: 0.28,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: true, eventRateMult: 1.18, badgeSpeedMult: 1.2,
     mainBg: 'bg_elevator', mechanic: 'elevator',
-    zoneNpcs: { 1: 'npc_intern', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_delivery_bro', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
     sceneTag: 'monday_cloud',
     theme: { bgTop: '#162238', bgBot: '#253859', wall: '#1e293b', accent: '#38bdf8', weather: 'cloud' }
   },
   {
-    id: 6, name: '户外露营团建场', zone0Name: '露营地', duration: 60, target: 980, starTargets: [640, 980, 1380],
-    bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.36, warnTime: 0.78, stareTime: 2.55,
-    eventInterval: [13, 18], fakeoutChance: 0.26, fakeoutLateChance: 0.26,
+    id: 6, name: '户外露营团建场', zone0Name: '露营地', duration: 60, target: 980, starTargets: [685, 980, 1275], levelPayMult: 1.62,
+    bossKey: 'laowu', bossName: '画饼老吴', bossSpeed: 1.36, warnTime: 0.75, stareTime: 2.55,
+    eventInterval: [13, 18], fakeoutChance: 0.28, fakeoutLateChance: 0.28,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: false, eventRateMult: 1.2, badgeSpeedMult: 1.25,
     mainBg: 'bg_teambuilding', mechanic: 'teambuilding_clap',
-    zoneNpcs: { 1: 'npc_colleague', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_camp_coach', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
     sceneTag: 'sunset_orange',
     theme: { bgTop: '#143326', bgBot: '#1e4d3a', wall: '#1f513d', accent: '#4ade80', weather: 'sunset' }
   },
   {
-    id: 7, name: '出差高铁过隧道', zone0Name: '高铁车厢', duration: 62, target: 1120, starTargets: [740, 1120, 1580],
-    bossKey: 'laozhou', bossName: '技术总监老周', bossSpeed: 1.42, warnTime: 0.72, stareTime: 2.50,
-    eventInterval: [12, 17], fakeoutChance: 0.28, fakeoutLateChance: 0.28,
+    id: 7, name: '出差高铁过隧道', zone0Name: '高铁车厢', duration: 62, target: 1120, starTargets: [785, 1120, 1455], levelPayMult: 1.80,
+    bossKey: 'laozhou', bossName: '技术总监老周', bossSpeed: 1.42, warnTime: 0.70, stareTime: 2.50,
+    eventInterval: [12, 17], fakeoutChance: 0.30, fakeoutLateChance: 0.30,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: true, eventRateMult: 1.22, badgeSpeedMult: 1.3,
     mainBg: 'bg_highspeed_train', mechanic: 'train_tunnel',
-    zoneNpcs: { 1: 'npc_intern', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_train_steward', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
     sceneTag: 'monday_cloud',
     theme: { bgTop: '#172554', bgBot: '#1e3a8a', wall: '#1e293b', accent: '#60a5fa', weather: 'storm' }
   },
   {
-    id: 8, name: '公司带货直播间', zone0Name: '直播间', duration: 64, target: 1280, starTargets: [850, 1280, 1800],
-    bossKey: 'hr', bossName: '考勤HR·陈主管', bossSpeed: 1.48, warnTime: 0.66, stareTime: 2.55,
-    eventInterval: [12, 17], fakeoutChance: 0.30, fakeoutLateChance: 0.30,
+    id: 8, name: '公司带货直播间', zone0Name: '直播间', duration: 64, target: 1280, starTargets: [895, 1280, 1665], levelPayMult: 2.00,
+    bossKey: 'director', bossName: '冷面总监·K姐', bossSpeed: 1.48, warnTime: 0.65, stareTime: 2.55,
+    eventInterval: [12, 17], fakeoutChance: 0.32, fakeoutLateChance: 0.32,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: true, eventRateMult: 1.25, badgeSpeedMult: 1.35,
     mainBg: 'bg_live_studio', mechanic: 'live_danmu',
-    zoneNpcs: { 1: 'npc_colleague', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_live_host', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
     sceneTag: 'milktea',
     theme: { bgTop: '#2e1065', bgBot: '#4c1d95', wall: '#3b0764', accent: '#e879f9', weather: 'neon' }
   },
   {
-    id: 9, name: '居家远程防查岗', zone0Name: '居家书房', duration: 65, target: 1450, starTargets: [960, 1450, 2040],
+    id: 9, name: '居家远程防查岗', zone0Name: '居家书房', duration: 65, target: 1450, starTargets: [1015, 1450, 1885], levelPayMult: 2.22,
     bossKey: 'laozhou', bossName: '技术总监老周', bossSpeed: 1.52, warnTime: 0.62, stareTime: 2.60,
-    eventInterval: [12, 17], fakeoutChance: 0.32, fakeoutLateChance: 0.32,
+    eventInterval: [12, 17], fakeoutChance: 0.34, fakeoutLateChance: 0.34,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: true, eventRateMult: 1.25, badgeSpeedMult: 1.45,
     mainBg: 'bg_wfh_bedroom', mechanic: 'wfh_cam',
-    zoneNpcs: { 1: 'npc_intern', 2: 'npc_pantry_gossip', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_intern', 2: 'npc_pantry_gossip', 3: 'npc_wfh_dog' },
     sceneTag: 'sunset_orange',
     theme: { bgTop: '#163038', bgBot: '#1f444f', wall: '#1e293b', accent: '#38bdf8', weather: 'sunset' }
   },
   {
-    id: 10, name: '年终尾牙大礼堂', zone0Name: '尾牙礼堂', duration: 68, target: 1650, starTargets: [1100, 1650, 2250],
-    bossKey: 'lin', bossName: '林总', bossSpeed: 1.58, warnTime: 0.58, stareTime: 2.65,
-    eventInterval: [11, 16], fakeoutChance: 0.34, fakeoutLateChance: 0.34,
+    id: 10, name: '年终尾牙大礼堂', zone0Name: '尾牙礼堂', duration: 68, target: 1650, starTargets: [1155, 1650, 2145], levelPayMult: 2.45,
+    bossKey: 'chairman', bossName: '董事长·董总', bossSpeed: 1.58, warnTime: 0.58, stareTime: 2.65,
+    eventInterval: [11, 16], fakeoutChance: 0.35, fakeoutLateChance: 0.35,
     zonesUnlocked: true, isTutorial: false, tutorialDuration: 0, tutorialFreeCatches: 0,
     bossMemoryEnabled: true, snitchEnabled: true, eventRateMult: 1.30, badgeSpeedMult: 1.65,
     mainBg: 'bg_annual_party', mechanic: 'annual_party',
     doubleFakeoutChance: 0.38, chainTurnChance: 0.35,
-    zoneNpcs: { 1: 'npc_colleague', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
+    zoneNpcs: { 1: 'npc_gala_mc', 2: 'npc_hr_sister', 3: 'npc_rest_cat' },
     sceneTag: 'milktea',
     theme: { bgTop: '#450a0a', bgBot: '#7f1d1d', wall: '#450a0a', accent: '#facc15', weather: 'neon' }
   }
@@ -664,18 +850,19 @@ const LIGHT_ROGUE_CARDS = [
   { id: 'busyIncome', ico: '📊', tag: '稳健流', name: '假装加班费', desc: '松手装忙时仍保留 20% 保底收益' }
 ];
 
-// 大厅开局自愿激励视频增益二选一
+// 大厅/开局前移自愿激励视频增益三选一
 const OPENING_BUFFS = [
-  { id: 'cover_shield', name: '同事掩护盾', desc: '开局自带 1 次免抓掩护盾', ico: '🛡️' },
-  { id: 'early_warn', name: '预警提前 1 秒', desc: '本局老板预警提前 1.0 秒提示', ico: '⏰' }
+  { id: 'cover_shield', name: '同事掩护盾', desc: '开局免抓 1 次', ico: '🛡️' },
+  { id: 'trial_bluescreen', name: '蓝屏大招试用', desc: '开局定身老板 5 秒×2', ico: '💻' },
+  { id: 'golden_keyboard', name: '黄金键盘', desc: '摸鱼收益 +35%', ico: '⌨️' }
 ];
 
 // 皮肤柜配置（当 IAP_CONFIG.ENABLED === false 时仅支持看广告试用 1 局）
 const SKINS = [
-  { id: 'default', name: '原味显示器吗喽', desc: '经典 CRT 工位打工人造型', ico: '🖥️', isDefault: true },
-  { id: 'skin_suit', name: '西装吗喽', desc: '打上领带，装忙气场 +100%', ico: '🤵', isDefault: false },
-  { id: 'skin_coder', name: '程序员吗喽', desc: '格子衫配黑框镜，切屏极速', ico: '👨‍💻', isDefault: false },
-  { id: 'skin_balcony', name: '阳台阿强联动皮肤', desc: '限定联动款，自带松弛光环', ico: '🪴', isDefault: false }
+  { id: 'default', name: '原味显示器吗喽', desc: '经典 CRT 工位打工人造型', ico: '🖥️', isDefault: true, lobbyKey: 'char_malou_lobby', slackKey: 'char_malou_slack', workKey: 'char_malou_work', runKey: 'char_malou_offwork', panicKey: 'malou_panic', voiceKey: '', perkTag: '经典原型' },
+  { id: 'skin_suit', name: '西装吗喽', desc: '打上领带，装忙气场 +100%', ico: '🤵', isDefault: false, lobbyKey: 'char_malou_suit_slack', slackKey: 'char_malou_suit_slack', workKey: 'char_malou_suit_work', runKey: 'char_malou_suit_run', panicKey: 'char_malou_suit_panic', voiceKey: 'voice_skin_suit', perkTag: '👔 总监气场 · 工资条带西装水印' },
+  { id: 'skin_coder', name: '程序员吗喽', desc: '格子衫配黑框镜，切屏极速', ico: '👨‍💻', isDefault: false, lobbyKey: 'char_malou_coder_slack', slackKey: 'char_malou_coder_slack', workKey: 'char_malou_coder_work', runKey: 'char_malou_coder_run', panicKey: 'char_malou_coder_panic', voiceKey: 'voice_skin_coder', perkTag: '💻 极客切屏 · 工资条带代码水印' },
+  { id: 'skin_balcony', name: '阳台阿强联动皮肤', desc: '限定联动款，自带松弛光环', ico: '🪴', isDefault: false, lobbyKey: 'char_malou_balcony_slack', slackKey: 'char_malou_balcony_slack', workKey: 'char_malou_balcony_work', runKey: 'char_malou_balcony_run', panicKey: 'char_malou_balcony_panic', voiceKey: 'voice_skin_balcony', perkTag: '🪴 松弛度假 · 工资条带联动水印' }
 ];
 
 // 11 个搞笑职场称号（称号收集墙）
@@ -725,7 +912,7 @@ const SLACK_CODEX = [
   { id: 'paid_cat', ico: '🐱', name: '带薪撸猫', desc: '在休息区按住撸橘猫触发回血' },
   { id: 'lunch_leg', ico: '🍗', name: '午休炫鸡腿', desc: '12:00 午休选择去食堂加鸡腿' },
   { id: 'colleague_cover', ico: '🤝', name: '同事挡枪术', desc: '在同事区触发同事护盾免抓' },
-  { id: 'pantry_gossip', ico: '☕', name: '茶水间听瓜', desc: '在茶水间收到八卦情报或红包' },
+  { id: 'pantry_gossip', ico: '☕', name: '茶水间听瓜', desc: '在茶水间收到八卦情报或福利' },
   { id: 'badge_catcher', ico: '🏃', name: '狂奔追工牌', desc: '18:00 成功抓住长腿逃跑工牌' },
   { id: 'reverse_master', ico: '🔀', name: '反向摸鱼大师', desc: '在反向摸鱼事件下安全赚取工资' },
   { id: 'key_mash_king', ico: '⌨️', name: '极限狂敲王', desc: '老板盯人期敲满 8 下获劳模表彰' },
@@ -954,7 +1141,7 @@ const NPC_CHAT_POOL_BY_ID = {
       prompt: '“救命，老板要的汇报 PPT 字体全乱了，你能帮我瞄一眼吗？”',
       options: [
         { label: '顺手帮她调好', desc: '默契+1 · 老板怀疑值清零', cost: 0, fx: { suspicion: -100 }, npcReply: '天呐你太厉害了！回头我请客！', playerReply: '小意思，排版对齐我最熟~' },
-        { label: '教她用快捷键', desc: '获 ¥35 感谢红包', cost: 0, fx: { salary: 35 }, npcReply: '学到了！这 ¥35 奶茶钱你收好！', playerReply: '哈哈不客气，血赚一杯奶茶！' }
+        { label: '教她用快捷键', desc: '获 ¥35 感谢福利', cost: 0, fx: { salary: 35 }, npcReply: '学到了！这 ¥35 奶茶钱你收好！', playerReply: '哈哈不客气，血赚一杯奶茶！' }
       ]
     },
     {
@@ -1011,7 +1198,7 @@ const NPC_CHAT_POOL_BY_ID = {
     {
       prompt: '“哥你说我这个月能顺利转正吗？”',
       options: [
-        { label: '给他加油打气', desc: '默契+1 · 获 ¥35 喜气红包', cost: 0, fx: { salary: 35 }, npcReply: '借哥吉言！转正请你吃大餐！', playerReply: '稳稳的，转正请我喝奶茶就行！' },
+        { label: '给他加油打气', desc: '默契+1 · 获 ¥35 喜气福利', cost: 0, fx: { salary: 35 }, npcReply: '借哥吉言！转正请你吃大餐！', playerReply: '稳稳的，转正请我喝奶茶就行！' },,
         { label: '分享老板喜好情报', desc: '看穿接下来 2 次假动作', cost: 0, fx: { predict: 2 }, npcReply: '原来老板喜欢看进度条满的表格！', playerReply: '拿捏老板喜好，职场第一课！' }
       ]
     }
@@ -1042,7 +1229,7 @@ const NPC_CHAT_POOL_BY_ID = {
       prompt: '“听说今年优秀摸鱼…啊不，优秀员工奖金翻倍！”',
       options: [
         { label: '打听具体怎么评', desc: '大招能量 +35% · 默契+1', cost: 0, fx: { ult: 35 }, npcReply: '多做交互少被抓，稳赢！', playerReply: '收到！大招能量瞬间充起来了！' },
-        { label: '先领个茶水间红包', desc: '直接 +¥50', cost: 0, fx: { salary: 50 }, npcReply: '来，见者有份！', playerReply: '谢谢强哥，先落袋为安！' }
+        { label: '先领个茶水间福利', desc: '直接 +¥50', cost: 0, fx: { salary: 50 }, npcReply: '来，见者有份！', playerReply: '谢谢强哥，先落袋为安！' }
       ]
     },
     {
@@ -1124,6 +1311,246 @@ const NPC_CHAT_POOL_BY_ID = {
       options: [
         { label: '拜托了橘总！', desc: '老板原地停住 5 秒 · 默契+1', cost: 0, fx: { stunBossSec: 5 }, npcReply: '看我的！喵呜撒娇攻击，老板走不动道啦！', playerReply: '橘总立大功！老板被猫拿捏了！' },
         { label: '还是低调躲好', desc: '暂存袋安全入账一半到总工资', cost: 0, fx: { bankHalfPocket: true }, npcReply: '稳健！安全第一喵！', playerReply: '落袋一半最安心！' }
+      ]
+    }
+  ],
+  npc_train_steward: [
+    {
+      prompt: '“前方即将进入 8 公里长隧道，没信号，老板查不了岗！”',
+      options: [
+        { label: '来盒高铁盲盒盒饭（花 ¥18）', desc: '默契+1 · 立即恢复 1 颗心 + 班味 -15%', cost: 18, fx: { heal: 1, banwei: -15 }, npcReply: '祝您用餐愉快，隧道里放心摸~', playerReply: '在高铁上炫盒饭摸鱼，太惬意了！' },
+        { label: '要杯热美式提神（免费）', desc: '大招能量 +35% · 预警延长 8 秒', cost: 0, fx: { ult: 35, warnExtendSec: 8 }, npcReply: '小心烫哦，前面车厢总监好像站起来了！', playerReply: '收到！乘务姐姐情报太及时了！' }
+      ]
+    },
+    {
+      prompt: '“小声点，前面商务座老周刚戴上降噪耳机闭眼了。”',
+      options: [
+        { label: '顺手帮发小零食（免费）', desc: '默契+1 · 立即入账 +¥32 福利', cost: 0, fx: { cash: 32 }, npcReply: '哈哈你真热心，这包坚果留给你补充体力！', playerReply: '带薪坐高铁还有零食拿，血赚！' },
+        { label: '借推车挡住过道（免费）', desc: '获得 1 次免抓挡枪护盾', cost: 0, fx: { shield: 1 }, npcReply: '我慢慢推过去帮你挡住视线 10 秒~', playerReply: '餐车战术启动，老板根本过不来！' }
+      ]
+    },
+    {
+      prompt: '“出差报销单需要我帮你盖个乘务章证明准点吗？”',
+      options: [
+        { label: '太需要了！（免费）', desc: '默契+1 · 未来 12 秒全区收益 +25%', cost: 0, fx: { speedBoostSec: 12, speedBoostMult: 1.25 }, npcReply: '盖好啦！出差补贴稳稳到手！', playerReply: '工作效率直接拉满，摸鱼都更理直气壮！' },
+        { label: '顺便问下几点到站（免费）', desc: '怀疑值清零 + 大招 +25%', cost: 0, fx: { suspicion: -100, ult: 25 }, npcReply: '还有两站就解放啦，沉住气！', playerReply: '胜利就在眼前，再摸最后两站！' }
+      ]
+    },
+    {
+      prompt: '“列车员刚巡检完，接下来 2 次老板回头是真是假我都听清了！”',
+      options: [
+        { label: '快剧透给我！（免费）', desc: '默契+1 · 看穿接下来 2 次真假回头', cost: 0, fx: { predict: 2 }, npcReply: '嘘，记好了，他这次大概率是假动作晃你！', playerReply: '高铁情报网名不虚传！' },
+        { label: '请你喝瓶气泡水（花 ¥12）', desc: '挡枪冷却清零 + 补贴 +¥36', cost: 12, fx: { resetCover: true, cash: 36 }, npcReply: '谢谢！有情况我第一时间拍你椅背！', playerReply: '有乘务姐姐照应，这趟差出得值！' }
+      ]
+    }
+  ],
+  npc_canteen_auntie: [
+    {
+      prompt: '“小伙子最近加班瘦了，阿姨这勺大鸡腿稳稳给你颠满！”',
+      options: [
+        { label: '加份秘制卤蛋鸡腿（花 ¥15）', desc: '默契+1 · 恢复 1 颗心 + 班味清零', cost: 15, fx: { heal: 1, banwei: -100 }, npcReply: '多吃点才有力气应付陈主管嘛！', playerReply: '阿姨手一点都不抖，亲人啊！' },
+        { label: '多盛一勺免费例汤（免费）', desc: '立即获得 +¥28 餐补 + 怀疑 -25%', cost: 0, fx: { cash: 28, suspicion: -25 }, npcReply: '慢点喝，陈主管还在窗口排队呢~', playerReply: '喝完热汤继续摸鱼！' }
+      ]
+    },
+    {
+      prompt: '“嘘！陈主管刚才也在打菜，他往左边窗口走了！”',
+      options: [
+        { label: '躲到打饭窗口盲区（免费）', desc: '默契+1 · 获得 1 层免抓护盾', cost: 0, fx: { shield: 1 }, npcReply: '往我餐台后面蹲一蹲，他看不见！', playerReply: '食堂盲区风水宝地！' },
+        { label: '趁乱多抢个鸡腿（免费）', desc: '10 秒收益 +25% + 怀疑 +10%', cost: 0, fx: { speedBoostSec: 10, speedBoostMult: 1.25, suspicion: 10 }, npcReply: '手速真快，今天鸡腿全归你！', playerReply: '抢到现烤鸡腿，干饭魂燃烧！' }
+      ]
+    },
+    {
+      prompt: '“今天食堂发水果酸奶，你要草莓味还是原味？”',
+      options: [
+        { label: '草莓味！顺便聊两句（免费）', desc: '默契+1 · 大招能量 +35%', cost: 0, fx: { ult: 35 }, npcReply: '甜甜蜜蜜上班才不苦嘛！', playerReply: '喝完酸奶，大招直接蓄力！' },
+        { label: '拿两杯分给同事（免费）', desc: '挡枪冷却清零 + 补贴 +¥24', cost: 0, fx: { resetCover: true, cash: 24 }, npcReply: '懂事！同事待会儿肯定帮你放风！', playerReply: '人情世故拿捏得死死的！' }
+      ]
+    },
+    {
+      prompt: '“后厨刚出锅一盘炸鸡柳，我偷偷给你留了半份！”',
+      options: [
+        { label: '太感动了炫光它！（免费）', desc: '默契+1 · 立即入账 +¥38', cost: 0, fx: { cash: 38 }, npcReply: '快吃快吃，别让考勤抓着！', playerReply: '带薪吃炸鸡柳，人生巅峰！' },
+        { label: '请阿姨帮忙看门（花 ¥10）', desc: '看穿接下来 2 次老板真假回头', cost: 10, fx: { predict: 2 }, npcReply: '放心，他一端盘子我就给你递眼神！', playerReply: '食堂情报局上线！' }
+      ]
+    }
+  ],
+  npc_delivery_bro: [
+    {
+      prompt: '“兄弟！电梯里信号差，我帮你把开门键按住三秒！”',
+      options: [
+        { label: '谢谢哥！顺便拿奶茶（免费）', desc: '默契+1 · 班味 -25% + 入账 +¥26', cost: 0, fx: { banwei: -25, cash: 26 }, npcReply: '不客气！这单备注写了要快，先溜了！', playerReply: '外卖小哥永远的神！' },
+        { label: '让他顺路去引走老板（花 ¥15）', desc: '获得 1 层挡枪护盾 + 怀疑清零', cost: 15, fx: { shield: 1, suspicion: -100 }, npcReply: '没问题，我去喊一嗓子“林总您的外卖到了”！', playerReply: '声东击西太绝了！' }
+      ]
+    },
+    {
+      prompt: '“我手里还有单加急冰美式，收件人写的是你们组？”',
+      options: [
+        { label: '帮签收领跑腿福利（免费）', desc: '默契+1 · 大招能量 +40%', cost: 0, fx: { ult: 40 }, npcReply: '谢啦兄弟，给你点个大大的赞！', playerReply: '互相帮忙，好运连连！' },
+        { label: '蹭一口冰美式提神（免费）', desc: '10 秒收益 +20% + 预警延长 8 秒', cost: 0, fx: { speedBoostSec: 10, speedBoostMult: 1.2, warnExtendSec: 8 }, npcReply: '小心林总在 8 楼等电梯呢！', playerReply: '提前知道楼层，稳稳避开！' }
+      ]
+    },
+    {
+      prompt: '“这栋楼电梯太慢了，我教你一招卡楼层躲查岗！”',
+      options: [
+        { label: '快教我！（免费）', desc: '默契+1 · 看穿接下来 2 次真假回头', cost: 0, fx: { predict: 2 }, npcReply: '看指示灯闪两下就是假停，直接继续摸！', playerReply: '电梯学大师实锤！' },
+        { label: '给个五星好评鼓励（免费）', desc: '挡枪冷却清零 + 班味 -15%', cost: 0, fx: { resetCover: true, banwei: -15 }, npcReply: '谢谢老铁，祝你今天准点下班！', playerReply: '五星好评换来满满好运！' }
+      ]
+    },
+    {
+      prompt: '“今天下单满减多了两张免单券，分你一张！”',
+      options: [
+        { label: '白嫖真香！（免费）', desc: '默契+1 · 立即入账 +¥35', cost: 0, fx: { cash: 35 }, npcReply: '哈哈拿去点下午茶，别跟老板客气！', playerReply: '今天省了一顿午饭钱！' },
+        { label: '留着当挡箭牌（免费）', desc: '恢复 1 颗心（未满时）+ 怀疑 -30%', cost: 0, fx: { heal: 1, suspicion: -30 }, npcReply: '有需要随时喊我外卖支援！', playerReply: '外卖救援队随时待命！' }
+      ]
+    }
+  ],
+  npc_camp_coach: [
+    {
+      prompt: '“露营团建开始！老板待会儿讲话，记得使劲鼓掌别露馅！”',
+      options: [
+        { label: '跟着教练学鼓掌节奏（免费）', desc: '默契+1 · 12 秒收益 +25%', cost: 0, fx: { speedBoostSec: 12, speedBoostMult: 1.25 }, npcReply: '对对对！眼神要真诚，心里可以摸鱼！', playerReply: '学会了，这叫氛围组顶级演技！' },
+        { label: '借口去搬矿泉水躲懒（免费）', desc: '怀疑值清零 + 班味 -20%', cost: 0, fx: { suspicion: -100, banwei: -20 }, npcReply: '快去草坪后面阴凉处歇会！', playerReply: '草坪吹风比工位舒服多了！' }
+      ]
+    },
+    {
+      prompt: '“下一个破冰游戏要分组了，我把你分到最划水那组！”',
+      options: [
+        { label: '教练太懂我了！（免费）', desc: '默契+1 · 获得 1 层免抓护盾', cost: 0, fx: { shield: 1 }, npcReply: '放心，你们组只需要在后面喊加油就行！', playerReply: '带薪露营就是这么快乐！' },
+        { label: '顺便摸一串烧烤摊福利（花 ¥12）', desc: '恢复 1 颗心 + 入账 +¥32', cost: 12, fx: { heal: 1, cash: 32 }, npcReply: '烤翅刚刷完酱，趁热吃！', playerReply: '团建唯一真香环节：吃烧烤！' }
+      ]
+    },
+    {
+      prompt: '“嘘，看到老吴拿小喇叭走过来没有？我帮你吹哨岔开他！”',
+      options: [
+        { label: '吹哨掩护我！（免费）', desc: '默契+1 · 预警延长 10 秒', cost: 0, fx: { warnExtendSec: 10 }, npcReply: '哔——全员集合做深蹲！老吴注意力被我引走了！', playerReply: '教练这波掩护满分！' },
+        { label: '趁机攒满大招能量（免费）', desc: '大招能量 +40%', cost: 0, fx: { ult: 40 }, npcReply: '加油，待会儿放个大招震慑全场！', playerReply: '团建摸鱼能量蓄满！' }
+      ]
+    },
+    {
+      prompt: '“户外抽奖箱还剩最后一个露营保温杯，猜猜归谁？”',
+      options: [
+        { label: '直接抱走！（免费）', desc: '默契+1 · 入账 +¥36', cost: 0, fx: { cash: 36 }, npcReply: '恭喜！露营摸鱼幸运星就是你！', playerReply: '白捡一个保温杯！' },
+        { label: '打听老板等会往哪巡逻（免费）', desc: '看穿接下来 2 次真假回头', cost: 0, fx: { predict: 2 }, npcReply: '他等会儿要去帐篷区转一圈，先假晃！', playerReply: '草坪雷达启动！' }
+      ]
+    }
+  ],
+  npc_live_host: [
+    {
+      prompt: '“家人们注意！直播间镜头正在扫工位，快配合演个爆单气氛！”',
+      options: [
+        { label: '狂发弹幕帮忙刷人气（免费）', desc: '默契+1 · 入账 +¥34 + 怀疑 -20%', cost: 0, fx: { cash: 34, suspicion: -20 }, npcReply: '哇感谢榜一打工人刷的好评，给你发福利！', playerReply: '顺手拿个直播间福袋！' },
+        { label: '躲到补光灯死角里（免费）', desc: '获得 1 层免抓护盾', cost: 0, fx: { shield: 1 }, npcReply: '站灯架后面，摄像头完全拍不到你！', playerReply: '灯光死角简直完美！' }
+      ]
+    },
+    {
+      prompt: '“3、2、1 上链接！老板刚去盯后台 GMV 数据了！”',
+      options: [
+        { label: '趁机全速冲刺一波（免费）', desc: '默契+1 · 10 秒收益 +25%', cost: 0, fx: { speedBoostSec: 10, speedBoostMult: 1.25 }, npcReply: '趁这波流量一起起飞！', playerReply: '直播间带薪冲浪太爽了！' },
+        { label: '喝口主播润喉茶歇会（免费）', desc: '班味 -30% + 大招 +30%', cost: 0, fx: { banwei: -30, ult: 30 }, npcReply: '罗汉果茶超解乏，快喝一口！', playerReply: '瞬间去班味！' }
+      ]
+    },
+    {
+      prompt: '“我手里有张测试用的超级优惠券，要帮你顺手折现成积分吗？”',
+      options: [
+        { label: '马上安排！（免费）', desc: '默契+1 · 立即入账 +¥38', cost: 0, fx: { cash: 38 }, npcReply: '叮！部门福利已到账，记得给直播点个赞~', playerReply: '带货直播间福利真多！' },
+        { label: '帮我看下陈主管啥时候进镜（免费）', desc: '看穿接下来 2 次真假回头', cost: 0, fx: { predict: 2 }, npcReply: '我有前置广角镜，他一抬脚我就提醒你！', playerReply: '广角镜反侦察启动！' }
+      ]
+    },
+    {
+      prompt: '“下播前还有个神秘盲盒，要不要拆开看看？”',
+      options: [
+        { label: '拼手气拆盲盒！（花 ¥12）', desc: '恢复 1 颗心 + 预警延长 8 秒', cost: 12, fx: { heal: 1, warnExtendSec: 8 }, npcReply: '哇拆出隐藏款急救包！', playerReply: '欧皇附体！' },
+        { label: '留着下次掩护用（免费）', desc: '挡枪冷却清零 + 怀疑清零', cost: 0, fx: { resetCover: true, suspicion: -100 }, npcReply: '下次陈主管查岗我直接拉他出镜！', playerReply: '这招真狠，我喜欢！' }
+      ]
+    }
+  ],
+  npc_print_tech: [
+    {
+      prompt: '“别慌，我刚刚给林总电脑推了个 20 分钟的系统大更新！”',
+      options: [
+        { label: '老铁真牛！趁机狂摸（免费）', desc: '默契+1 · 12 秒收益 +25%', cost: 0, fx: { speedBoostSec: 12, speedBoostMult: 1.25 }, npcReply: '正在配置 Windows 更新 1%，他一时半会盯不过来！', playerReply: 'IT 部门才是公司隐藏大Boss！' },
+        { label: '顺便帮我清理浏览器记录（免费）', desc: '怀疑值直接清零 + 班味 -15%', cost: 0, fx: { suspicion: -100, banwei: -15 }, npcReply: '全盘无痕清理完成，稳得一批！', playerReply: '安全感直接拉满！' }
+      ]
+    },
+    {
+      prompt: '“复印机卡纸了，我故意修慢点帮你把门挡住！”',
+      options: [
+        { label: '配合演技蹲着找螺丝（免费）', desc: '默契+1 · 获得 1 层免抓护盾', cost: 0, fx: { shield: 1 }, npcReply: '拿着这把扳手装样子，老板绝不怀疑你！', playerReply: '跨部门联防联控！' },
+        { label: '顺手把冗余耗材报废领补贴（免费）', desc: '入账 +¥32 + 大招 +25%', cost: 0, fx: { cash: 32, ult: 25 }, npcReply: '这笔办公经费我给你签字通过！', playerReply: 'IT 小哥太够意思了！' }
+      ]
+    },
+    {
+      prompt: '“我在路由器后台看到林总手机连上会议室 Wi-Fi 了。”',
+      options: [
+        { label: '快给我开个预警脚本！（免费）', desc: '默契+1 · 看穿接下来 2 次真假回头', cost: 0, fx: { predict: 2 }, npcReply: '已接入局域网探测，假动作一眼看穿！', playerReply: '科技改变摸鱼生活！' },
+        { label: '借我个机械键盘爽敲两下（免费）', desc: '大招能量 +40%', cost: 0, fx: { ult: 40 }, npcReply: '青轴声音超响，装忙效果一流！', playerReply: '哒哒哒一响，老板最放心！' }
+      ]
+    },
+    {
+      prompt: '“机房里备了冰阔落和备用心率药水，随便挑！”',
+      options: [
+        { label: '喝冰阔落去班味（免费）', desc: '默契+1 · 班味 -35% + 入账 +¥22', cost: 0, fx: { banwei: -35, cash: 22 }, npcReply: '快乐水下肚，烦恼全没有！', playerReply: '机房空调+冰阔落=天堂！' },
+        { label: '拿急救包保命（花 ¥15）', desc: '恢复 1 颗心 + 挡枪冷却清零', cost: 15, fx: { heal: 1, resetCover: true }, npcReply: '备好稳妥，万一被抓还能救回来！', playerReply: '有备无患，继续冲！' }
+      ]
+    }
+  ],
+  npc_wfh_dog: [
+    {
+      prompt: '“汪汪！（旺财叼着拖鞋蹭你腿，似乎在提醒你放松一下~）”',
+      options: [
+        { label: '狂揉旺财狗头 5 秒（免费）', desc: '默契+1 · 班味直接清零 + 怀疑 -30%', cost: 0, fx: { banwei: -100, suspicion: -30 }, npcReply: '呜~汪！（旺财开心打滚，帮你挡住摄像头！）', playerReply: '居家办公有小狗陪伴，幸福感爆棚！' },
+        { label: '喂一根磨牙肉干（花 ¥12）', desc: '获得 1 层挡枪护盾（旺财咬断网线）', cost: 12, fx: { shield: 1 }, npcReply: '汪！汪！（旺财守在书房门口当保安！）', playerReply: '旺财：这个家有我守着，放心摸！' }
+      ]
+    },
+    {
+      prompt: '“汪！（旺财冲着屏幕叫了两声，好像听见老周要发视频连线了！）”',
+      options: [
+        { label: '奖励旺财小饼干（免费）', desc: '默契+1 · 预警延长 10 秒', cost: 0, fx: { warnExtendSec: 10 }, npcReply: '汪呜~（旺财提前蹲守提醒你切屏！）', playerReply: '不愧是神犬，警觉性比雷达还高！' },
+        { label: '让旺财入镜卖萌混过去（免费）', desc: '看穿接下来 2 次查岗真假', cost: 0, fx: { predict: 2 }, npcReply: '汪！（老周看到旺财都忍不住笑场了！）', playerReply: '萌宠战术无敌！' }
+      ]
+    },
+    {
+      prompt: '“旺财从沙发底下叼出一个亮晶晶的私房福利！”',
+      options: [
+        { label: '笑纳旺财的孝敬（免费）', desc: '默契+1 · 立即入账 +¥38', cost: 0, fx: { cash: 38 }, npcReply: '汪汪！（今天加罐头，剩下的归你！）', playerReply: '旺财连私房钱都掏出来了！' },
+        { label: '和旺财一起睡个回笼觉（免费）', desc: '大招能量 +40%', cost: 0, fx: { ult: 40 }, npcReply: '呼噜呼噜…（一人一狗满血复活！）', playerReply: '居家回笼觉充能 100%！' }
+      ]
+    },
+    {
+      prompt: '“旺财把居家睡衣抱过来，示意你穿舒服点继续摸！”',
+      options: [
+        { label: '开启居家懒人模式（免费）', desc: '默契+1 · 12 秒收益 +25%', cost: 0, fx: { speedBoostSec: 12, speedBoostMult: 1.25 }, npcReply: '汪！（家里我最大，老板管不着！）', playerReply: '穿着睡衣赚工资，神仙日子！' },
+        { label: '给旺财顺顺毛保平安（花 ¥10）', desc: '恢复 1 颗心 + 挡枪冷却清零', cost: 10, fx: { heal: 1, resetCover: true }, npcReply: '汪！（旺财给你一个大大的狗爪印祝福！）', playerReply: '摸完旺财又满血了！' }
+      ]
+    }
+  ],
+  npc_gala_mc: [
+    {
+      prompt: '“尾牙狂欢夜！下一轮抽特等奖，我悄悄把你名字多塞两张！”',
+      options: [
+        { label: '太够意思了！（免费）', desc: '默契+1 · 立即入账 +¥45 年终抽奖金', cost: 0, fx: { cash: 45 }, npcReply: '嘘！中了请我喝奶茶就行！', playerReply: '年终尾牙直接起飞！' },
+        { label: '给我发张免罚金牌（花 ¥18）', desc: '获得 1 层免抓护盾 + 班味清零', cost: 18, fx: { shield: 1, banwei: -100 }, npcReply: '今晚过年，谁也别想扣你工资！', playerReply: '有免罚金牌在手，稳如泰山！' }
+      ]
+    },
+    {
+      prompt: '“林总等会儿要上台敬酒，台下这片黑灯正好方便摸鱼！”',
+      options: [
+        { label: '借舞台灯光掩护全速摸（免费）', desc: '默契+1 · 12 秒收益 +25%', cost: 0, fx: { speedBoostSec: 12, speedBoostMult: 1.25 }, npcReply: '音乐起！灯光暗下来，开始狂飙！', playerReply: '台上一片欢呼，台下疯狂进账！' },
+        { label: '请司仪帮我看住主桌（免费）', desc: '看穿接下来 2 次真假回头', cost: 0, fx: { predict: 2 }, npcReply: '我在台上居高临下看得一清二楚，包在我身上！', playerReply: '高空鹰眼司仪上线！' }
+      ]
+    },
+    {
+      prompt: '“年会游戏缺个气氛组，上台领个纪念奖吧！”',
+      options: [
+        { label: '领个阳光普照大礼包（免费）', desc: '默契+1 · 大招能量 +45%', cost: 0, fx: { ult: 45 }, npcReply: '谢谢捧场，后台能量直接给你加满！', playerReply: '纪念奖也能蓄满大招！' },
+        { label: '把奖品分给同事换人脉（免费）', desc: '挡枪冷却清零 + 怀疑清零', cost: 0, fx: { resetCover: true, suspicion: -100 }, npcReply: '全桌都成了你的掩护队友！', playerReply: '尾牙社交牛人！' }
+      ]
+    },
+    {
+      prompt: '“最后一道大菜佛跳墙上桌啦，吃完更有劲迎战 18:00！”',
+      options: [
+        { label: '狠狠炫两大勺（免费）', desc: '默契+1 · 恢复 1 颗心 + 入账 +¥28', cost: 0, fx: { heal: 1, cash: 28 }, npcReply: '吃饱喝足，今晚奖金翻倍冲！', playerReply: '年会佛跳墙真香！' },
+        { label: '偷偷打包一份带回家（免费）', desc: '预警延长 10 秒 + 班味 -25%', cost: 0, fx: { warnExtendSec: 10, banwei: -25 }, npcReply: '打包盒我都给你准备好了！', playerReply: '吃不完兜着走，绝不浪费！' }
       ]
     }
   ]

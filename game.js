@@ -156,7 +156,16 @@ function bootMiniGame(wxApi, rafFn) {
   function handleButtonHit(hit) {
     const s = engine.state;
     if (hit.id === 'cancelMockAd') { adManager.cancelMock(); return true; }
-    if (hit.id === 'startGame') { engine.startLevel(s.levelIdx); return true; }
+    if (hit.id === 'startGame') { engine.openPreRunBuffOrStart(s.levelIdx); return true; }
+    if (hit.id === 'startGameDirect') { engine.startLevel(s.levelIdx); return true; }
+    if (hit.id === 'openRulesModal') { s.returnPhase = s.phase; s.phase = 'RULES'; return true; }
+    if (hit.id === 'dismissZoneTutorial') { return engine.dismissZoneTutorial(); }
+    if (hit.id === 'acceptComboSaveAd') { engine.acceptComboSaveAd(); return true; }
+    if (hit.id === 'declineComboSave') { engine.declineComboSave(); return true; }
+    if (hit.id === 'lunchAllInAd') { engine.chooseLunchAllInAd(); return true; }
+    if (hit.id === 'trySkinFromResult') { engine.requestSkinTrialAd(hit.data); return true; }
+    if (hit.id === 'claimCheckinDoubleAd') { engine.claimDailyCheckinDoubleAd(); return true; }
+    if (hit.id === 'retryChallengeAd') { engine.retryChallengeAd(); return true; }
     if (hit.id === 'prevLevel') { engine.selectLevelDelta(-1); return true; }
     if (hit.id === 'nextLevelSelect') { engine.selectLevelDelta(1); return true; }
     if (hit.id === 'openNameModal') { engine.openNameModal(s.phase); return true; }
@@ -203,6 +212,7 @@ function bootMiniGame(wxApi, rafFn) {
     if (hit.id === 'clearOpeningBuff') { engine.clearOpeningBuff(); return true; }
     if (hit.id === 'trySkinAd') { engine.requestSkinTrialAd(hit.data); return true; }
     if (hit.id === 'equipSkin') { engine.equipSkin(hit.data); return true; }
+    if (hit.id === 'toggleWardrobePose') { return engine.toggleWardrobePose(); }
     if (hit.id === 'selectTitle') { engine.selectTitle(hit.data); return true; }
     if (hit.id === 'pause') { s.phase = 'PAUSED'; holdingAction = false; engine.setPressing(false); return true; }
     if (hit.id === 'resume') { s.phase = 'PLAYING'; return true; }
@@ -215,6 +225,7 @@ function bootMiniGame(wxApi, rafFn) {
     if (hit.id === 'toMenu') {
       adManager.hideBanner();
       s.phase = 'MENU';
+      if (typeof engine.syncSkinFromStorage === 'function') engine.syncSkinFromStorage();
       holdingAction = false;
       engine.setPressing(false);
       return true;
@@ -269,12 +280,15 @@ function bootMiniGame(wxApi, rafFn) {
     }
 
     // 0.6~0.7 秒防误触输入锁：刚弹出的选择框需要全新触摸且解锁后才响应
-    if ((engine.state.phase === 'ROGUE' || engine.state.phase === 'REVIVE_PROMPT' || engine.state.phase === 'NPC_CHAT' || engine.state.phase === 'ULT_MODAL' || engine.state.phase === 'LUNCH_CHOICE') && engine.state.popupLockTimer > 0) {
+    if ((engine.state.phase === 'ROGUE' || engine.state.phase === 'REVIVE_PROMPT' || engine.state.phase === 'COMBO_SAVE_PROMPT' || engine.state.phase === 'ZONE_TUTORIAL' || engine.state.phase === 'NPC_CHAT' || engine.state.phase === 'ULT_MODAL' || engine.state.phase === 'LUNCH_CHOICE') && engine.state.popupLockTimer > 0) {
       holdingAction = false;
       return;
     }
 
     if (engine.state.phase === 'PLAYING') {
+      if (engine.state.l1IntroOverlay) {
+        engine.dismissL1Intro();
+      }
       if (hit && hit.id === 'zone') {
         // 全新点击直接切区（自动释放装忙），长按拖入下 25% 仅走 onTouchMove 依然防误触
         holdingAction = false;
@@ -334,7 +348,7 @@ function bootMiniGame(wxApi, rafFn) {
     });
   }
 
-  // 切后台自动暂停，保护玩家不被白白抓包
+  // 切后台自动暂停，保护玩家不被白白抓包；切回与音频中断恢复自动续播 BGM
   if (typeof api.onHide === 'function') {
     api.onHide(function () {
       audioManager.stopBgm(false);
@@ -342,6 +356,20 @@ function bootMiniGame(wxApi, rafFn) {
         engine.state.phase = 'PAUSED';
         holdingAction = false;
         engine.setPressing(false);
+      }
+    });
+  }
+  if (typeof api.onShow === 'function') {
+    api.onShow(function () {
+      if (typeof audioManager.resumeFromInterruption === 'function') {
+        audioManager.resumeFromInterruption();
+      }
+    });
+  }
+  if (typeof api.onAudioInterruptionEnd === 'function') {
+    api.onAudioInterruptionEnd(function () {
+      if (typeof audioManager.resumeFromInterruption === 'function') {
+        audioManager.resumeFromInterruption();
       }
     });
   }
@@ -406,8 +434,9 @@ function bootMiniGame(wxApi, rafFn) {
 }
 
 // 微信真机与开发者工具直接运行时自动启动；Node 无头测试时可导入 bootMiniGame
+let _bootedInstance = null;
 if (typeof wx !== 'undefined' && typeof wx.createCanvas === 'function') {
-  bootMiniGame(wx, requestAnimationFrame);
+  _bootedInstance = bootMiniGame(wx, requestAnimationFrame);
 }
 
-module.exports = { bootMiniGame };
+module.exports = { bootMiniGame, getBootedInstance: function () { return _bootedInstance; } };
