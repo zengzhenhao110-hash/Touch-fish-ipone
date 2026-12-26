@@ -2,8 +2,8 @@
 
 // ==================== V1 商业化、合规与全局开关 ====================
 const GAME_META = {
-  title: '按住摸鱼松手装忙',
-  version: '11.1.0',
+  title: '打工人摸鱼大作战',
+  version: '12.0.0',
   tagline: '按住摸鱼赚钱 · 松手切屏装忙',
   bottomPenaltyCopy: '本周垫底请喝奶茶'
 };
@@ -99,27 +99,37 @@ const ASSET_PATHS = {
   prop_codex_badge: 'assets/prop_codex_badge.png',
   prop_gift_box: 'assets/prop_gift_box.png',
   prop_ad_video_badge: 'assets/prop_ad_video_badge.png',
-  prop_rules_book: 'assets/prop_rules_book.png'
+  prop_rules_book: 'assets/prop_rules_book.png',
+  prop_save_badge: 'assets/prop_save_badge.png',
+  prop_wechat_ad_ticket: 'assets/prop_wechat_ad_ticket.png'
 };
 
 // 广告总配置（统一收敛到 src/ad.js 调用）
 const AD_CONFIG = {
-  MOCK_MODE: true, // 上线开通流量主后改为 false
-  INTERSTITIAL_ENABLED: false, // 个人主体默认关闭强制插屏
-  BANNER_ENABLED: false,       // 个人主体默认关闭局内 Banner
+  // 'REVIEW_FREE' : 提审安全模式（零广告/模拟字样，点击领职场福利，防审核误判）
+  // 'MOCK'        : 本地/浏览器开发模式（2秒模拟弹窗）
+  // 'WECHAT_LIVE' : 微信正式流量主模式（调用 wx.createRewardedVideoAd 等真接口）
+  MODE: 'REVIEW_FREE',
+  MOCK_MODE: false, // 保留兼容字段，统一以 MODE 为准（MODE === 'MOCK'）
+  INTERSTITIAL_ENABLED: false, // 个人主体初期建议 false；流量主开通后再按需开启
+  BANNER_ENABLED: false,       // 个人主体初期建议 false；流量主开通后再按需开启
+  INTERSTITIAL_COOLDOWN_SEC: 90,
+  INTERSTITIAL_BOOT_GRACE_SEC: 60,
   MAX_IN_RUN_PROMPTS: 2, // 单局主动救命引导上限（急救复活 + 连击保护）
-  MOCK_DURATION_SEC: 3,
+  MOCK_DURATION_SEC: 2,
+  // 懒人兜底：如果前期只在微信后台申请了 1 个激励视频广告位，填在这里即可全点位自动复用
+  DEFAULT_REWARD_UNIT_ID: '',
   UNIT_IDS: {
-    REWARD_REVIVE: 'adunit-revive-placeholder',
-    REWARD_DOUBLE: 'adunit-double-placeholder',
-    REWARD_SKIN: 'adunit-skin-placeholder',
-    REWARD_BUFF: 'adunit-buff-placeholder',
-    REWARD_COMBO: 'adunit-combo-placeholder',
-    REWARD_LUNCH_ALL: 'adunit-lunch-all-placeholder',
-    REWARD_CHALLENGE: 'adunit-challenge-placeholder',
-    REWARD_CHECKIN: 'adunit-checkin-placeholder',
-    INTERSTITIAL: 'adunit-interstitial-placeholder',
-    BANNER: 'adunit-banner-placeholder'
+    REWARD_REVIVE: '',
+    REWARD_DOUBLE: '',
+    REWARD_SKIN: '',
+    REWARD_BUFF: '',
+    REWARD_COMBO: '',
+    REWARD_LUNCH_ALL: '',
+    REWARD_CHALLENGE: '',
+    REWARD_CHECKIN: '',
+    INTERSTITIAL: '',
+    BANNER: ''
   }
 };
 

@@ -106,12 +106,26 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
   const ad = adManager || (cb && cb.adManager) || null;
   const audio = audioManager || (cb && cb.audio) || null;
 
+  const initialCp = typeof storage.getRunCheckpoint === 'function' ? storage.getRunCheckpoint() : null;
+  const initialLvIdx = initialCp
+    ? clamp(initialCp.levelIdx, 0, LEVELS.length - 1)
+    : (typeof storage.getResumeLevelIdx === 'function'
+      ? storage.getResumeLevelIdx()
+      : clamp((storage.get().unlockedLevel || 1) - 1, 0, LEVELS.length - 1));
+
   const state = {
     phase: 'MENU', // MENU / LEVELS / SHOP / CODEX / RANK / DAILY / WARDROBE / DEBUG_STATS / PLAYING / ROGUE / CATCH_FREEZE / REVIVE_PROMPT / PAUSED / RESULT
     returnPhase: 'MENU',
-    levelIdx: clamp((storage.get().unlockedLevel || 1) - 1, 0, LEVELS.length - 1),
+    levelIdx: initialLvIdx,
     totalTime: 0,
     elapsed: 0,
+    saveToastTimer: 0,
+    saveToastText: '进度已自动存档',
+    checkpointAutoSaveAcc: 0,
+    welcomeVoicePlayed: false,
+    adMode: (ad && typeof ad.getMode === 'function') ? ad.getMode() : 'REVIEW_FREE',
+    adCtaPrefix: (ad && typeof ad.getCtaPrefix === 'function') ? ad.getCtaPrefix() : '🎁 免费领',
+    adDebugSummary: (ad && typeof ad.getAdDebugSummary === 'function') ? ad.getAdDebugSummary() : null,
     dailyRule: DAILY_RULES[0],
     enableV4Legacy: ENABLE_V4_LEGACY,
 
@@ -1129,6 +1143,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     };
     if (audio) audio.play('sneakSteps', { volume: 0.78 });
     vibrate('light');
+    saveCheckpointNow(false);
     return true;
   }
 
@@ -1521,9 +1536,93 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.phase = 'CATCH_FREEZE';
   }
 
-  function startLevel(idx) {
+  function saveCheckpointNow(showToast) {
+    if (typeof storage.saveRunCheckpoint !== 'function') return false;
+    if (state.endlessMode || state.dailyChallengeActive) return false;
+    const validPhase = state.phase === 'PLAYING' || state.phase === 'PAUSED' || state.phase === 'LUNCH_CHOICE' || state.phase === 'NPC_CHAT';
+    if (!validPhase || state.elapsed <= 0.5) return false;
+    const ok = storage.saveRunCheckpoint({
+      levelIdx: state.levelIdx,
+      elapsed: state.elapsed,
+      salary: state.salary,
+      pocketCash: state.pocketCash,
+      catches: state.caughtCount,
+      zone: state.zone,
+      banwei: state.banwei,
+      suspicion: state.suspicion,
+      ultEnergy: state.ultEnergy,
+      lunchDone: !!(state.milestonesDone && state.milestonesDone.m1200),
+      lunchMode: state.lunchMode || null,
+      clockText: state.clockText || '09:00',
+      activeSkinId: state.activeSkinId || 'default'
+    });
+    if (ok && showToast) {
+      state.saveToastTimer = 1.8;
+      state.saveToastText = '进度已自动存档';
+      playRoleVoice('voice_save_ok', 'player', 1.2, { force: true });
+    }
+    return ok;
+  }
+
+  function resumeFromCheckpoint() {
+    const cp = typeof storage.getRunCheckpoint === 'function' ? storage.getRunCheckpoint() : null;
+    if (!cp) {
+      startLevel(state.levelIdx);
+      return false;
+    }
+    startLevel(cp.levelIdx, { preserveCheckpoint: true });
+    const lv = LEVELS[state.levelIdx];
+    state.elapsed = clamp(Number(cp.elapsed) || 0, 0, Math.max(1, lv.duration - 1));
+    state.salary = Math.max(0, Number(cp.salary) || 0);
+    state.pocketCash = Math.max(0, Number(cp.pocketCash) || 0);
+    state.caughtCount = clamp(Math.floor(Number(cp.catches) || 0), 0, 2);
+    state.zone = lv.zonesUnlocked ? clamp(Math.floor(Number(cp.zone) || 0), 0, 3) : 0;
+    state.zoneVisualX = state.zone;
+    state.banwei = clamp(Number(cp.banwei) || 0, 0, 100);
+    state.suspicion = clamp(Number(cp.suspicion) || 0, 0, 100);
+    state.ultEnergy = clamp(Number(cp.ultEnergy) || 0, 0, 100);
+    if (cp.lunchDone && state.milestonesDone) state.milestonesDone.m1200 = true;
+    state.lunchMode = cp.lunchMode || null;
+    state.clockText = cp.clockText || computeClockText(state.elapsed, lv.duration, lv, 0, state.lunchBreakTotal, state.phase, !!(state.milestonesDone && state.milestonesDone.m1200));
+    if (cp.activeSkinId) state.activeSkinId = cp.activeSkinId;
+    showBanner('💾 已接续第' + lv.id + '关进度（' + state.clockText + ' · ¥' + Math.floor(state.salary) + '）', '#10b981', 3.0);
+    return true;
+  }
+
+  function pauseGame(showToast) {
+    if (state.phase === 'PLAYING') {
+      state.phase = 'PAUSED';
+    }
+    state.rawPressing = false;
+    syncSlacking();
+    saveCheckpointNow(showToast !== false);
+    if (typeof storage.flush === 'function') storage.flush();
+    return true;
+  }
+
+  function playWelcomeBackVoiceOnce() {
+    if (state.welcomeVoicePlayed) return false;
+    const hasCp = typeof storage.getRunCheckpoint === 'function' && !!storage.getRunCheckpoint();
+    const isReturn = (typeof storage.isCrossDayReturn === 'function' && storage.isCrossDayReturn())
+      || (storage.get().unlockedLevel || 1) > 1
+      || hasCp;
+    if (!isReturn) return false;
+    state.welcomeVoicePlayed = true;
+    playRoleVoice('voice_welcome_back', 'player', 0.5, { force: true });
+    return true;
+  }
+
+  function startLevel(idx, startOpts) {
+    const opts = startOpts || {};
     state.levelIdx = clamp(idx, 0, LEVELS.length - 1);
     const lv = LEVELS[state.levelIdx];
+    state.checkpointAutoSaveAcc = 0;
+    if (typeof storage.setLastLevelIdx === 'function') {
+      storage.setLastLevelIdx(state.levelIdx);
+    }
+    if (!opts.preserveCheckpoint && typeof storage.clearRunCheckpoint === 'function') {
+      storage.clearRunCheckpoint();
+    }
 
     if (ad) {
       if (typeof ad.resetRunQuota === 'function') ad.resetRunQuota();
@@ -1626,7 +1725,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.universalEggTimer = randRange(5.5, 7.5);
     state.clockText = '09:00';
     state.bossAwayRounds = 0;
-    state.npcBond = { npc_colleague: 0, npc_intern: 0, npc_pantry_gossip: 0, npc_hr_sister: 0, npc_rest_cat: 0, npc_train_steward: 0, npc_print_tech: 0, npc_canteen_auntie: 0, npc_delivery_bro: 0, npc_camp_coach: 0, npc_live_host: 0, npc_wfh_dog: 0, npc_gala_mc: 0 };
+    const savedBonds = typeof storage.getNpcBonds === 'function' ? storage.getNpcBonds() : {};
+    state.npcBond = Object.assign({ npc_colleague: 0, npc_intern: 0, npc_pantry_gossip: 0, npc_hr_sister: 0, npc_rest_cat: 0, npc_train_steward: 0, npc_print_tech: 0, npc_canteen_auntie: 0, npc_delivery_bro: 0, npc_camp_coach: 0, npc_live_host: 0, npc_wfh_dog: 0, npc_gala_mc: 0 }, savedBonds);
     state.npcChatUsed = {};
     state.chatSpeedBoostLeft = 0;
     state.chatSpeedBoostMult = 1.0;
@@ -1845,6 +1945,9 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (state.phase === 'RESULT') return;
     state.lastBankedPocketOnFinish = (won && state.pocketCash >= 1) ? Math.floor(state.pocketCash) : 0;
     if (won && state.pocketCash >= 1) bankPocketCash('18:00 压哨落袋');
+    if (typeof storage.clearRunCheckpoint === 'function') {
+      storage.clearRunCheckpoint();
+    }
 
     const lv = LEVELS[state.levelIdx];
     if (won && lv.id === 10 && !state.endlessMode) {
@@ -2182,6 +2285,9 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     const prev = state.npcBond[npcId] || 0;
     const next = Math.min(3, prev + (delta || 1));
     state.npcBond[npcId] = next;
+    if (typeof storage.setNpcBond === 'function') {
+      storage.setNpcBond(npcId, next);
+    }
     if (prev < 3 && next >= 3) {
       const npc = NPC_PROFILES[npcId];
       if (npc) {
@@ -2386,6 +2492,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     }
     if (audio) audio.play('coin', { playbackRate: 1.2, volume: 0.75 });
     vibrate('medium');
+    saveCheckpointNow(false);
     return true;
   }
 
@@ -2414,6 +2521,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       state.banwei = 0;
       if (state.caughtCount > 0) state.caughtCount -= 1;
       else addRunSalary(20);
+      saveCheckpointNow(false);
       state.lunchAfternoonBonus = CONFIG.lunchAfternoonBonus || 0.12;
       const partnerId = (lv.zoneNpcs && lv.zoneNpcs[1]) || 'npc_colleague';
       addNpcBond(partnerId, 1);
@@ -2708,6 +2816,9 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (next > unlockedMax) next = 0;
     if (next < 0) next = unlockedMax;
     state.levelIdx = next;
+    if (typeof storage.setLastLevelIdx === 'function') {
+      storage.setLastLevelIdx(next);
+    }
     return true;
   }
 
@@ -2898,7 +3009,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     const who = state.playerName || '打工人';
     const title = state.titleInfo
       ? who + ' 在《' + GAME_META.title + '》斩获 ¥' + Math.floor(state.salary) + '【' + state.titleInfo.title + '】，不服来战！'
-      : who + ' 邀请你挑战《' + GAME_META.title + '》，按住摸鱼松手装忙，不服来战！';
+      : who + ' 邀请你挑战《' + GAME_META.title + '》，按住摸鱼、松手装忙，不服来战！';
     if (typeof storage.trackEvent === 'function') {
       storage.trackEvent('share_click', { hasPoster: !!imageUrl, salary: Math.floor(state.salary) });
     }
@@ -3932,6 +4043,12 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
   function step(dt) {
     const safeDt = clamp(dt, 0.001, 0.05);
     state.totalTime += safeDt;
+    if (state.saveToastTimer > 0) {
+      state.saveToastTimer = Math.max(0, state.saveToastTimer - safeDt);
+    }
+    if (ad && typeof ad.getAdDebugSummary === 'function') {
+      state.adDebugSummary = ad.getAdDebugSummary();
+    }
 
     state.zoneVisualX += (state.zone - state.zoneVisualX) * Math.min(1, safeDt * 7.5);
     if (state.hopAnim > 0) state.hopAnim = Math.max(0, state.hopAnim - safeDt * 3.8);
@@ -4040,6 +4157,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       }
     } else if (state.phase === 'PLAYING') {
       updatePlaying(safeDt);
+      state.checkpointAutoSaveAcc = (state.checkpointAutoSaveAcc || 0) + safeDt;
+      if (state.checkpointAutoSaveAcc >= 5.0) {
+        state.checkpointAutoSaveAcc = 0;
+        saveCheckpointNow(false);
+      }
     } else if (state.phase === 'MENU') {
       state.bossX = 1.5 + Math.sin(state.totalTime * 0.6) * 1.4;
     }
@@ -4051,6 +4173,10 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state: state,
     storage: storage,
     startLevel: startLevel,
+    saveCheckpointNow: saveCheckpointNow,
+    resumeFromCheckpoint: resumeFromCheckpoint,
+    pauseGame: pauseGame,
+    playWelcomeBackVoiceOnce: playWelcomeBackVoiceOnce,
     step: step,
     setPressing: setPressing,
     switchZone: switchZone,

@@ -1,7 +1,7 @@
 'use strict';
 
 const {
-  GAME_META, IAP_CONFIG, ASSET_PATHS, CONFIG, ZONES, LEVELS,
+  GAME_META, IAP_CONFIG, AD_CONFIG, ASSET_PATHS, CONFIG, ZONES, LEVELS,
   BOSS_PROFILES, NPC_PROFILES, SCENE_LAYOUT,
   OPENING_BUFFS, UPGRADES, ULT_SKILLS, SKINS
 } = require('./config');
@@ -252,6 +252,7 @@ function createRenderer(canvas, layout, wxApi) {
     'char_boss_back', 'char_boss_front', 'boss_angry', 'malou_slack', 'malou_panic',
     'npc_colleague', 'npc_pantry_gossip', 'npc_rest_cat', 'char_badge_run',
     'prop_codex_badge', 'prop_gift_box', 'prop_ad_video_badge', 'prop_rules_book',
+    'prop_save_badge', 'prop_wechat_ad_ticket',
     'prop_lunch_bento', 'prop_nap_zzz', 'prop_emperor_crown', 'prop_mood_angry_cloud', 'prop_golden_keyboard'
   ];
   let preloadedLevelIdx = -1;
@@ -1067,18 +1068,29 @@ function createRenderer(canvas, layout, wxApi) {
     }
   }
 
+  let _curAdMode = (AD_CONFIG && AD_CONFIG.MODE) || 'REVIEW_FREE';
+  function isReviewFreeMode(state) {
+    const m = (state && state.adMode) || _curAdMode;
+    return m === 'REVIEW_FREE';
+  }
+  function getAdWord(state) {
+    return isReviewFreeMode(state) ? '免费领' : '看视频';
+  }
+
   function drawAdPillButton(id, x, y, w, h, text, bg, border, data, fontSize) {
     fillRoundRect(ctx, x, y, w, h, Math.min(24, h * 0.5), bg || '#d97706', border || '#fef08a', 1.8);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold ' + (fontSize || 14) + 'px sans-serif';
-    const hasBadge = assets.prop_ad_video_badge && assets.prop_ad_video_badge.loaded;
+    const badgeKey = _curAdMode === 'REVIEW_FREE' ? 'prop_wechat_ad_ticket' : 'prop_ad_video_badge';
+    const badgeEntry = (assets[badgeKey] && assets[badgeKey].loaded) ? assets[badgeKey] : assets.prop_ad_video_badge;
+    const hasBadge = badgeEntry && badgeEntry.loaded;
     if (hasBadge) {
       const iconSz = Math.min(24, h - 14);
-      ctx.drawImage(assets.prop_ad_video_badge.img, x + 12, y + (h - iconSz) * 0.5, iconSz, iconSz);
+      ctx.drawImage(badgeEntry.img, x + 12, y + (h - iconSz) * 0.5, iconSz, iconSz);
       drawTextEllipsis(ctx, text, x + 12 + iconSz + (w - 24 - iconSz) * 0.5, y + h * 0.5 + (fontSize || 14) * 0.35, w - 32 - iconSz);
     } else {
-      drawTextEllipsis(ctx, '🎬 ' + text, x + w * 0.5, y + h * 0.5 + (fontSize || 14) * 0.35, w - 16);
+      drawTextEllipsis(ctx, (_curAdMode === 'REVIEW_FREE' ? '🎁 ' : '🎬 ') + text, x + w * 0.5, y + h * 0.5 + (fontSize || 14) * 0.35, w - 16);
     }
     if (id) addHit(id, x, y, w, h, data);
   }
@@ -1813,7 +1825,7 @@ function createRenderer(canvas, layout, wxApi) {
     drawAdPillButton(
       locked ? null : 'lunchAllInAd',
       mx + 16, allY, mw - 32, 76,
-      '看视频：三样午休我全都要！\n回1心+挡枪盾+满大招+¥25',
+      getAdWord(state) + '：三样午休我全都要！\n回1心+挡枪盾+满大招+¥25',
       '#d97706', '#fef08a', null, 15
     );
     ctx.fillStyle = '#fef3c7'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
@@ -1900,11 +1912,11 @@ function createRenderer(canvas, layout, wxApi) {
     }
 
     const titleFont = compact ? 38 : 44;
-    const lineGap = compact ? 42 : 48;
-    const titleY1 = topY + (compact ? 74 : 90);
+    const lineGap = compact ? 40 : 45;
+    const titleY1 = topY + (compact ? 72 : 86);
     const titleY2 = titleY1 + lineGap;
-    draw3DTitleLine('按住摸鱼', W * 0.5, titleY1, titleFont);
-    draw3DTitleLine('松手装忙', W * 0.5, titleY2, titleFont);
+    draw3DTitleLine('打工人', W * 0.5, titleY1, titleFont);
+    draw3DTitleLine('摸鱼大作战', W * 0.5, titleY2, compact ? 31 : 36);
 
     // 标题两侧呼吸闪耀暖金星芒
     const titleSparkles = [
@@ -1932,21 +1944,24 @@ function createRenderer(canvas, layout, wxApi) {
     });
 
     // 3. 预先计算底部悬浮交互区坐标，保证主角下摆自然贴合在选关胶囊后方
-    const bottomPad = Math.max(12, layout.safeBottom);
-    const navH = compact ? 60 : 68;
+    const cp = typeof storage.getRunCheckpoint === 'function' ? storage.getRunCheckpoint() : null;
+    const bottomPad = Math.max(16, layout.safeBottom + 6);
+    const navH = compact ? 58 : 66;
     const navY = H - bottomPad - navH;
     const buffH = 28;
-    const buffY = navY - buffH - (compact ? 8 : 12);
-    const startH = compact ? 58 : 64;
-    const startY = buffY - startH - (compact ? 10 : 12);
+    const buffY = navY - buffH - (compact ? 8 : 10);
+    const startH = compact ? 56 : 62;
+    const startY = buffY - startH - (compact ? 8 : 10);
     const selH = 34;
-    const selY = startY - selH - (compact ? 10 : 12);
+    const selY = startY - selH - (compact ? 8 : 10);
+    const resumeBarH = cp ? 30 : 0;
+    const resumeBarY = selY - (cp ? (resumeBarH + 8) : 0);
 
     const titleBottom = titleY2 + 16;
-    const availH = Math.max(118, selY - titleBottom);
-    const heroSize = Math.max(152, Math.min(242, availH * 1.12));
+    const availH = Math.max(104, (cp ? resumeBarY : selY) - titleBottom);
+    const heroSize = Math.max(138, Math.min(232, availH * 1.12));
     const floatY = Math.sin(state.totalTime * 2.2) * 4;
-    const heroBottomY = selY + 14 + floatY;
+    const heroBottomY = (cp ? resumeBarY : selY) + 12 + floatY;
 
     const skinMeta = getSkinMeta(state.activeSkinId);
     const lobbySprite = assets[skinMeta.lobbyKey] || assets.char_malou_lobby || assets.char_malou_slack;
@@ -1970,6 +1985,24 @@ function createRenderer(canvas, layout, wxApi) {
     ctx.textAlign = 'center'; ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 10.5px sans-serif';
     ctx.fillText('👔 换装试穿', skinPillX + skinPillW * 0.5, skinPillY + 17);
     addHit('openWardrobe', skinPillX - 4, skinPillY - 4, skinPillW + 8, 34);
+
+    // 3.8 欢迎回来断点提示横幅（有局内断点时展示）
+    if (cp) {
+      const rx = 24;
+      const rw = W - 48;
+      fillRoundRect(ctx, rx, resumeBarY, rw, resumeBarH, 15, 'rgba(15, 23, 42, 0.90)', '#facc15', 1.4);
+      if (assets.prop_save_badge && assets.prop_save_badge.loaded) {
+        ctx.drawImage(assets.prop_save_badge.img, rx + 10, resumeBarY + 5, 20, 20);
+      }
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 11.5px sans-serif';
+      drawTextEllipsis(
+        ctx,
+        '欢迎回来 · 上次停在第' + (cp.levelIdx + 1) + '关 ' + (cp.clockText || '12:00') + ' · ¥' + Math.floor(cp.salary || 0),
+        W * 0.5 + 8, resumeBarY + 19, rw - 44
+      );
+    }
 
     // 4. 选关胶囊（◀ 第X关 ▶，点击中间打开选关弹窗）
     const selX = 30;
@@ -2003,9 +2036,10 @@ function createRenderer(canvas, layout, wxApi) {
     }
     addHit('openLevels', selX + 40, selY, selW - 80, selH);
 
-    // 5. 立体翡翠绿【开始上班】主按钮
-    const startX = 40;
-    const startW = W - 80;
+    // 5. 立体翡翠绿主按钮（有断点时拆为【继续上次进度】+【重开】双按钮）
+    const startX = cp ? 22 : 40;
+    const restartW = cp ? 66 : 0;
+    const startW = cp ? (W - 44 - restartW - 8) : (W - 80);
     fillRoundRect(ctx, startX, startY + 5, startW, startH, 18, 'rgba(0, 0, 0, 0.38)');
     fillRoundRect(ctx, startX, startY + 4, startW, startH, 18, '#047857');
     const btnGrad = ctx.createLinearGradient(0, startY, 0, startY + startH);
@@ -2020,16 +2054,35 @@ function createRenderer(canvas, layout, wxApi) {
     ctx.fill();
     ctx.restore();
 
+    const mainBtnCx = startX + startW * 0.5;
     ctx.textAlign = 'center';
-    ctx.font = '900 23px sans-serif';
+    ctx.font = '900 ' + (cp ? 20 : 23) + 'px sans-serif';
+    const mainLabel = cp
+      ? '继续上次进度'
+      : ((save.unlockedLevel >= 2 || state.levelIdx > 0) ? ('继续上班 · 第' + lv.id + '关') : '开始上班');
+    const subLabel = cp
+      ? ('接着第' + (cp.levelIdx + 1) + '关 ' + (cp.clockText || '12:00') + ' · ¥' + Math.floor(cp.salary || 0) + ' 开摸')
+      : ('目标 ¥' + lv.target + ' · 约' + lv.duration + '秒');
     ctx.fillStyle = 'rgba(6, 78, 59, 0.55)';
-    ctx.fillText('开始上班', W * 0.5, startY + (compact ? 29 : 31) + 1.5);
+    ctx.fillText(mainLabel, mainBtnCx, startY + (compact ? 29 : 31) + 1.5);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText('开始上班', W * 0.5, startY + (compact ? 29 : 31));
+    ctx.fillText(mainLabel, mainBtnCx, startY + (compact ? 29 : 31));
     ctx.fillStyle = '#D1FAE5';
-    ctx.font = 'bold 12px sans-serif';
-    ctx.fillText('目标 ¥' + lv.target + ' · 约' + lv.duration + '秒', W * 0.5, startY + (compact ? 48 : 51));
-    addHit('startGame', startX, startY, startW, startH);
+    ctx.font = 'bold 11.5px sans-serif';
+    drawTextEllipsis(ctx, subLabel, mainBtnCx, startY + (compact ? 48 : 51), startW - 18);
+    addHit(cp ? 'resumeCheckpoint' : 'startGame', startX, startY, startW, startH);
+
+    if (cp) {
+      const rx = startX + startW + 8;
+      fillRoundRect(ctx, rx, startY + 4, restartW, startH, 16, '#0f172a');
+      fillRoundRect(ctx, rx, startY, restartW, startH, 16, '#1e293b', 'rgba(148, 163, 184, 0.45)', 1.3);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('🔄', rx + restartW * 0.5, startY + 26);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('重开', rx + restartW * 0.5, startY + 46);
+      addHit('startGame', rx, startY, restartW, startH);
+    }
 
     // 6. 折叠式开局免费增益 + 无尽狂飙双轻胶囊
     const selectedBuff = state.pendingOpeningBuff
@@ -2053,7 +2106,7 @@ function createRenderer(canvas, layout, wxApi) {
     ctx.font = 'bold 11px sans-serif';
     drawTextEllipsis(
       ctx,
-      selectedBuff ? ('✅ ' + selectedBuff.name) : '🎬 开局免费增益',
+      selectedBuff ? ('✅ ' + selectedBuff.name) : (isReviewFreeMode(state) ? '🎁 开局免费增益' : '🎬 开局免费增益'),
       leftX + leftW * 0.5, buffY + 18, leftW - 12
     );
     addHit('openBuffModal', leftX, buffY, leftW, buffH);
@@ -2120,9 +2173,9 @@ function createRenderer(canvas, layout, wxApi) {
 
     // 底部合规定位与健康游戏忠告小字
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
-    ctx.font = '9px sans-serif';
-    ctx.fillText('虚拟工资积分不可提现 · 抵制不良游戏，适度游戏益脑', W * 0.5, H - 3);
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.78)';
+    ctx.font = '9.5px sans-serif';
+    ctx.fillText('《' + GAME_META.title + '》v' + GAME_META.version + ' · 进度自动本地存档', W * 0.5, H - 3);
   }
 
   // ==================== 开局免费增益三选一弹窗（支持大厅设置 & 开局前移拦截） ====================
@@ -2143,7 +2196,8 @@ function createRenderer(canvas, layout, wxApi) {
     ctx.fillText('🎁 开局免费增益', W * 0.5, my + 32);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '11px sans-serif';
-    ctx.fillText(isPreRun ? '自愿看视频带 1 项强力装备进场（或直接开玩）' : '看激励视频三选一，下局免费生效', W * 0.5, my + 53);
+    const adWord = getAdWord(state);
+    ctx.fillText(isPreRun ? ('自愿' + adWord + '带 1 项强力装备进场（或直接开玩）') : (adWord + '三选一，下局免费生效'), W * 0.5, my + 53);
 
     OPENING_BUFFS.forEach(function (b, i) {
       const cy = my + 68 + i * 76;
@@ -2209,7 +2263,7 @@ function createRenderer(canvas, layout, wxApi) {
     drawAdPillButton(
       locked ? null : 'acceptComboSaveAd',
       mx + 22, my + 132, mw - 44, 58,
-      locked ? '⏳ 防误触锁定 0.7s…' : ('看视频保住 ×' + tier + ' 倍率续冲'),
+      locked ? '⏳ 防误触锁定 0.7s…' : (getAdWord(state) + '保住 ×' + tier + ' 倍率续冲'),
       locked ? '#334155' : '#d97706',
       locked ? '#64748b' : '#fef08a',
       null, 15
@@ -2405,7 +2459,7 @@ function createRenderer(canvas, layout, wxApi) {
 
     drawButton(
       'reviveAd', mx + 22, my + 152, mw - 44, 54,
-      locked ? '⏳ 按钮就绪中…' : '🎬 看视频急救：回满 3 颗心',
+      locked ? '⏳ 按钮就绪中…' : ((isReviewFreeMode(state) ? '🎁 免费领急救：' : '🎬 看视频急救：') + '回满 3 颗心'),
       locked ? '#334155' : '#10b981', locked ? '#64748b' : '#86efac', null, 15
     );
     drawButton(
@@ -2476,16 +2530,17 @@ function createRenderer(canvas, layout, wxApi) {
     const isCaughtFail = !state.won && !state.failedByStarGate;
     if (!state.endlessMode && !state.doubleSalaryUsed && (state.stars < 3 || isCloseFail || isCaughtFail)) {
       let hookText = '';
+      const adWord = getAdWord(state);
       if (isCaughtFail) {
-        hookText = '🔥 被抓 3 次未过关！看视频保住并双倍入账 ¥' + dblSal + ' 金币（不改判过关）';
+        hookText = '🔥 被抓 3 次未过关！' + adWord + '保住并双倍入账 ¥' + dblSal + ' 金币（不改判过关）';
       } else if (isCloseFail) {
-        hookText = '🔥 仅差 ¥' + closeFailGap + ' 过关！看视频补齐直接解锁下一关！';
+        hookText = '🔥 仅差 ¥' + closeFailGap + ' 过关！' + adWord + '补齐直接解锁下一关！';
       } else if (curSal < starTargets[1]) {
         const gap2 = starTargets[1] - curSal;
-        hookText = '🔥 差 ¥' + gap2 + ' 达 2★！看视频翻倍至 ¥' + dblSal + ' 直升 ' + Math.max(2, dblStars) + '★！';
+        hookText = '🔥 差 ¥' + gap2 + ' 达 2★！' + adWord + '翻倍至 ¥' + dblSal + ' 直升 ' + Math.max(2, dblStars) + '★！';
       } else {
         const gap3 = Math.max(1, starTargets[2] - curSal);
-        hookText = '🔥 仅差 ¥' + gap3 + ' 满星！看视频翻倍至 ¥' + dblSal + ' 直升 3★！';
+        hookText = '🔥 仅差 ¥' + gap3 + ' 满星！' + adWord + '翻倍至 ¥' + dblSal + ' 直升 3★！';
       }
       fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 22, 11, 'rgba(153,27,27,0.88)', '#fca5a5', 1.1);
       ctx.fillStyle = '#fef08a'; ctx.font = 'bold 10px sans-serif';
@@ -2597,7 +2652,7 @@ function createRenderer(canvas, layout, wxApi) {
       drawTextEllipsis(ctx, trialCandidate.ico + ' ' + trialCandidate.name + '（试穿局带限定水印）', m.mx + 32, skinBarY + 25, m.mw - 158);
       fillRoundRect(ctx, m.mx + m.mw - 116, skinBarY + 7, 86, 28, 14, '#d97706', '#fef08a', 1.2);
       ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11px sans-serif';
-      ctx.fillText('🎬 免费试穿', m.mx + m.mw - 73, skinBarY + 25);
+      ctx.fillText(isReviewFreeMode(state) ? '🎁 免费试穿' : '🎬 免费试穿', m.mx + m.mw - 73, skinBarY + 25);
       addHit('trySkinFromResult', m.mx + 22, skinBarY, m.mw - 44, 42, trialCandidate.id);
     }
     boxY += card1H + 6;
@@ -2668,18 +2723,19 @@ function createRenderer(canvas, layout, wxApi) {
 
     // 三态智能金色广告主按钮（3★ 绝不出现「直升 3★」，被抓 3 次失败绝不改判过关）
     let adBtnText = '';
+    const adBtnAct = getAdWord(state);
     if (state.doubleSalaryUsed) {
       adBtnText = '✅ 已领取翻倍奖励';
     } else if (isCaughtFail) {
-      adBtnText = '看视频保住并双倍入账 ¥' + dblSal + ' 金币（不改判过关）';
+      adBtnText = adBtnAct + '保住并双倍入账 ¥' + dblSal + ' 金币（不改判过关）';
     } else if (isCloseFail) {
-      adBtnText = '看视频补齐 ¥' + closeFailGap + '，直接过关！';
+      adBtnText = adBtnAct + '补齐 ¥' + closeFailGap + '，直接过关！';
     } else if (state.stars >= 3) {
-      adBtnText = '看视频金币翻倍 +¥' + curSal + '（冲榜）';
+      adBtnText = adBtnAct + '金币翻倍 +¥' + curSal + '（冲榜）';
     } else if (dblStars > state.stars) {
-      adBtnText = '看视频 ¥' + curSal + '→¥' + dblSal + '，直升 ' + dblStars + '★！';
+      adBtnText = adBtnAct + ' ¥' + curSal + '→¥' + dblSal + '，直升 ' + dblStars + '★！';
     } else {
-      adBtnText = '看视频 ¥' + curSal + '→¥' + dblSal + '，冲刺高星！';
+      adBtnText = adBtnAct + ' ¥' + curSal + '→¥' + dblSal + '，冲刺高星！';
     }
 
     if (state.doubleSalaryUsed) {
@@ -2942,7 +2998,7 @@ function createRenderer(canvas, layout, wxApi) {
       if (checkin.canClaim) {
         const canDbl = typeof storage.canUseDailyAd !== 'function' || storage.canUseDailyAd('checkinDouble');
         if (canDbl) {
-          drawAdPillButton('claimCheckinDoubleAd', m.mx + 20, ctaY + 52, m.mw - 40, 46, '看视频双倍领取今日福利', '#d97706', '#fef08a', null, 14);
+          drawAdPillButton('claimCheckinDoubleAd', m.mx + 20, ctaY + 52, m.mw - 40, 46, getAdWord(state) + '双倍领取今日福利', '#d97706', '#fef08a', null, 14);
         }
       }
     } else {
@@ -2960,7 +3016,7 @@ function createRenderer(canvas, layout, wxApi) {
 
         drawButton('startDailyChallenge', m.mx + 20, bodyY + 186, m.mw - 40, 48, '🚀 立即接受今日挑战！', '#dc2626', '#fef08a', null, 15);
         if (typeof storage.canUseDailyAd !== 'function' || storage.canUseDailyAd('challengeAd')) {
-          drawAdPillButton('retryChallengeAd', m.mx + 20, bodyY + 244, m.mw - 40, 46, '看视频再战今日挑战（不扣次数）', '#d97706', '#fef08a', null, 13.5);
+          drawAdPillButton('retryChallengeAd', m.mx + 20, bodyY + 244, m.mw - 40, 46, getAdWord(state) + '再战今日挑战（不扣次数）', '#d97706', '#fef08a', null, 13.5);
         }
       }
     }
@@ -3240,23 +3296,26 @@ function createRenderer(canvas, layout, wxApi) {
     drawButton('toMenu', m.mx + 26, m.my + 236, m.mw - 52, 46, '🏠 返回大厅', '#334155');
   }
 
-  function drawDebugStatsModal(storage, W, H) {
+  function drawDebugStatsModal(state, storage, W, H) {
     const s = storage.getAnalyticsSummary();
-    const m = drawModalFrame(W, H, '📊 本地指标统计面板（调试）', '连续点击大厅版本号 5 次开启');
+    const save = storage.get();
+    const cp = typeof storage.getRunCheckpoint === 'function' ? storage.getRunCheckpoint() : null;
+    const adInfo = state.adDebugSummary || { mode: AD_CONFIG.MODE || 'REVIEW_FREE', defaultRewardReady: false };
+    const m = drawModalFrame(W, H, '📊 本地指标与存档面板（调试）', '连续点击大厅版本号 5 次开启');
     const lines = [
-      '首次访问日期：' + s.firstVisitDate,
-      '活跃天数 / 次日留存：' + s.activeDays + ' 天（' + (s.retainedNextDay ? '是' : '否') + '）',
-      '开局 / 完局 / 通关：' + s.runStartCount + ' / ' + s.runEndCount + ' / ' + s.runWinCount,
-      '完成率 / 通关率：' + Math.round(s.completionRate * 100) + '% / ' + Math.round(s.winRate * 100) + '%',
-      '平均单局时长：' + s.avgRunDurationSec + ' 秒',
-      '广告点击 / 完播：' + s.totalAdClicks + ' / ' + s.totalAdCompletes + '（人均 ' + s.avgAdsPerRun + ' 次）',
-      '分享点击 / 分享率：' + s.shareClickCount + ' 次（' + Math.round(s.shareRate * 100) + '%）'
+      'SCHEMA_VERSION: ' + (save.schemaVersion || 3) + ' | lastPlayedDate: ' + (save.lastPlayedDate || '-'),
+      'unlockedLevel: ' + (save.unlockedLevel || 1) + ' | lastLevelIdx: ' + (save.lastLevelIdx || 0) + ' (第' + ((save.lastLevelIdx || 0) + 1) + '关)',
+      'checkpoint: ' + (cp ? ('第' + (cp.levelIdx + 1) + '关 ' + (cp.clockText || '') + ' ¥' + Math.floor(cp.salary || 0)) : '无断点'),
+      'AD_MODE: ' + adInfo.mode + '（主ID: ' + (adInfo.defaultRewardReady ? '已配' : '未配') + '）',
+      '开局/完局/通关: ' + s.runStartCount + '/' + s.runEndCount + '/' + s.runWinCount + ' · 次日留存: ' + (s.retainedNextDay ? '是' : '否'),
+      '完成率/通关率: ' + Math.round(s.completionRate * 100) + '% / ' + Math.round(s.winRate * 100) + '% · 均时 ' + s.avgRunDurationSec + 's',
+      '广告点击/完播: ' + s.totalAdClicks + ' / ' + s.totalAdCompletes + '（人均 ' + s.avgAdsPerRun + ' 次）'
     ];
     lines.forEach(function (line, i) {
-      const y = m.my + 86 + i * 44;
+      const y = m.my + 82 + i * 44;
       fillRoundRect(ctx, m.mx + 16, y, m.mw - 32, 36, 10, 'rgba(30,41,59,0.88)', 'rgba(255,255,255,0.12)', 1);
-      ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 12px sans-serif';
-      drawTextEllipsis(ctx, line, m.mx + 28, y + 22, m.mw - 56);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 11.5px sans-serif';
+      drawTextEllipsis(ctx, line, m.mx + 26, y + 22, m.mw - 52);
     });
     drawButton('closeDebugStats', m.mx + 16, m.my + m.mh - 54, m.mw - 32, 42, '关闭面板', '#334155');
   }
@@ -3288,29 +3347,41 @@ function createRenderer(canvas, layout, wxApi) {
 
     const mw = W - 40;
     const mx = 20;
-    const my = H * 0.28;
-    fillRoundRect(ctx, mx, my, mw, 250, 22, '#0f172a', '#fbbf24', 2.5);
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#fde68a'; ctx.font = 'bold 17px sans-serif';
-    ctx.fillText('🎬 ' + (mockAd.hint || '精彩推荐播放中，即将发放奖励'), W * 0.5, my + 48);
-
-    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 15px sans-serif';
-    drawTextEllipsis(ctx, mockAd.title || '激励视频奖励', W * 0.5, my + 84, mw - 36);
+    const my = H * 0.27;
+    fillRoundRect(ctx, mx, my, mw, 266, 22, '#0f172a', '#fbbf24', 2.5);
 
     const sec = Math.max(1, Math.ceil(mockAd.remainSec || 0));
-    ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 34px sans-serif';
-    ctx.fillText(sec + 's', W * 0.5, my + 134);
+    if (mockAd.isReviewFree) {
+      if (assets.prop_wechat_ad_ticket && assets.prop_wechat_ad_ticket.loaded) {
+        ctx.drawImage(assets.prop_wechat_ad_ticket.img, W * 0.5 - 24, my + 20, 48, 48);
+      }
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 17px sans-serif';
+      ctx.fillText('职场福利派发中… (' + sec + 's)', W * 0.5, my + 90);
+      ctx.fillStyle = '#94a3b8'; ctx.font = '11.5px sans-serif';
+      ctx.fillText(mockAd.subHint || '正在为您派发打工人专属福利，即将生效', W * 0.5, my + 114);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 14.5px sans-serif';
+      drawTextEllipsis(ctx, mockAd.title || '职场福利派发', W * 0.5, my + 142, mw - 36);
+    } else {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 17px sans-serif';
+      ctx.fillText(mockAd.hint || '🎬 精彩推荐播放中…', W * 0.5, my + 48);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 15px sans-serif';
+      drawTextEllipsis(ctx, mockAd.title || '激励视频奖励', W * 0.5, my + 84, mw - 36);
+      ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(sec + 's', W * 0.5, my + 134);
+    }
 
-    const pct = Math.max(0, Math.min(1, 1 - (mockAd.remainSec || 0) / Math.max(0.1, mockAd.totalSec || 3)));
-    fillRoundRect(ctx, mx + 28, my + 154, mw - 56, 12, 6, 'rgba(255,255,255,0.14)');
-    fillRoundRect(ctx, mx + 28, my + 154, Math.max(6, (mw - 56) * pct), 12, 6, '#10b981');
+    const pct = Math.max(0, Math.min(1, 1 - (mockAd.remainSec || 0) / Math.max(0.1, mockAd.totalSec || 2)));
+    fillRoundRect(ctx, mx + 28, my + 164, mw - 56, 12, 6, 'rgba(255,255,255,0.14)');
+    fillRoundRect(ctx, mx + 28, my + 164, Math.max(6, (mw - 56) * pct), 12, 6, mockAd.isReviewFree ? '#f59e0b' : '#10b981');
 
-    drawButton('cancelMockAd', mx + 36, my + 186, mw - 72, 42, '提前关闭', '#334155', '#64748b', null, 13);
+    drawButton('cancelMockAd', mx + 36, my + 196, mw - 72, 42, '取消', '#334155', '#64748b', null, 13);
   }
 
   function render(state, storage) {
     hitRects = [];
+    _curAdMode = (state && state.adMode) || (AD_CONFIG && AD_CONFIG.MODE) || 'REVIEW_FREE';
     preloadLevelAssets(state.levelIdx || 0);
     const W = layout.width;
     const H = layout.height;
@@ -3384,7 +3455,7 @@ function createRenderer(canvas, layout, wxApi) {
     } else if (state.phase === 'PAUSED') {
       drawPauseModal(W, H);
     } else if (state.phase === 'DEBUG_STATS') {
-      drawDebugStatsModal(storage, W, H);
+      drawDebugStatsModal(state, storage, W, H);
     } else if (state.phase === 'SHOP') {
       drawShopFallbackModal(storage, W, H);
     }
@@ -3455,6 +3526,24 @@ function createRenderer(canvas, layout, wxApi) {
       drawTextEllipsis(ctx, '📖 解锁图鉴：' + ct.entry.ico + ' ' + ct.entry.name, tx + 46, ty + 20, tw - 56);
       ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 10px sans-serif';
       drawTextEllipsis(ctx, '已收集 ' + ct.count + '/' + ct.total + ' · 全局摸鱼工资 +' + ct.bonusPct + '%', tx + 46, ty + 35, tw - 56);
+      ctx.restore();
+    }
+
+    // V12 右上角自动存档提示条
+    if (state.saveToastTimer > 0) {
+      const alpha = Math.min(1, state.saveToastTimer * 2.2);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const stW = 148;
+      const stX = W - stW - 14;
+      const stY = Math.max(layout.safeTop + 44, layout.capsuleBottom + 8);
+      fillRoundRect(ctx, stX, stY, stW, 28, 14, 'rgba(15, 23, 42, 0.92)', '#10b981', 1.4);
+      if (assets.prop_save_badge && assets.prop_save_badge.loaded) {
+        ctx.drawImage(assets.prop_save_badge.img, stX + 8, stY + 5, 18, 18);
+      }
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(state.saveToastText || '进度已自动存档', stX + 30, stY + 18);
       ctx.restore();
     }
 

@@ -7,7 +7,9 @@ const {
 } = require('./config');
 
 const STORAGE_KEY = 'moyu_wx_save_v1';
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
+const CHECKPOINT_TTL_MS = 7 * 24 * 3600 * 1000;
+const CLOUD_SYNC = false; // 预留微信云开发开关，个人主体本地存档默认 false
 
 // 基础敏感词过滤列表（使用 Unicode 转义避免源码明文残留）
 const BLOCKED_TERMS = [
@@ -96,6 +98,13 @@ function createDefaultSave(todayStr) {
     adDailyUsage: { date: today, checkinDouble: 0, challengeAd: 0 },
     guidesSeen: { l2Zone: false, l3Reverse: false, highSusp: false },
 
+    // V12 跨天进度接续与局内断点存档
+    lastLevelIdx: 0,
+    lastPlayedDate: today,
+    lastPlayedAt: 0,
+    npcBonds: {},
+    activeRunCheckpoint: null,
+
     // V2 无尽摸鱼狂飙战绩
     endlessBestWave: 0,
     endlessBestSalary: 0,
@@ -156,6 +165,18 @@ function createStorage(wxApi) {
     merged.adRefuseStreak = Object.assign({}, def.adRefuseStreak, (raw && raw.adRefuseStreak) || {});
     merged.adDailyUsage = Object.assign({}, def.adDailyUsage, (raw && raw.adDailyUsage) || {});
     merged.guidesSeen = Object.assign({}, def.guidesSeen, (raw && raw.guidesSeen) || {});
+    const maxUnlockedIdx = Math.max(0, Math.min(LEVELS.length - 1, (merged.unlockedLevel || 1) - 1));
+    if (typeof merged.lastLevelIdx !== 'number' || merged.lastLevelIdx < 0 || merged.lastLevelIdx > maxUnlockedIdx) {
+      merged.lastLevelIdx = maxUnlockedIdx;
+    }
+    if (typeof merged.lastPlayedDate !== 'string' || !merged.lastPlayedDate) {
+      merged.lastPlayedDate = def.lastPlayedDate;
+    }
+    if (typeof merged.lastPlayedAt !== 'number') merged.lastPlayedAt = 0;
+    merged.npcBonds = Object.assign({}, (raw && raw.npcBonds) || {});
+    if (!merged.activeRunCheckpoint || typeof merged.activeRunCheckpoint !== 'object') {
+      merged.activeRunCheckpoint = null;
+    }
     merged.schemaVersion = SCHEMA_VERSION;
     if (!Array.isArray(merged.iap.ownedProducts)) merged.iap.ownedProducts = [];
     if (!Array.isArray(merged.analytics.activeDates)) merged.analytics.activeDates = [def.analytics.firstVisitDate];
@@ -201,26 +222,109 @@ function createStorage(wxApi) {
     return data.daily;
   }
 
+  let previousPlayedDate = '';
+
   function load() {
     let migrated = false;
     try {
       const raw = wxApi && typeof wxApi.getStorageSync === 'function' ? wxApi.getStorageSync(STORAGE_KEY) : null;
       if (raw && typeof raw === 'object') {
+        previousPlayedDate = raw.lastPlayedDate || '';
         migrated = !raw.schemaVersion || raw.schemaVersion < SCHEMA_VERSION;
         data = mergeSave(raw);
       } else if (typeof raw === 'string' && raw.length > 0) {
         const parsed = JSON.parse(raw);
+        previousPlayedDate = parsed.lastPlayedDate || '';
         migrated = !parsed.schemaVersion || parsed.schemaVersion < SCHEMA_VERSION;
         data = mergeSave(parsed);
       } else {
+        previousPlayedDate = '';
         data = createDefaultSave();
       }
     } catch (e) {
+      previousPlayedDate = '';
       data = createDefaultSave();
     }
     ensureDailyReset();
     if (migrated) save();
     return data;
+  }
+
+  function setLastLevelIdx(idx) {
+    const maxUnlockedIdx = Math.max(0, Math.min(LEVELS.length - 1, (data.unlockedLevel || 1) - 1));
+    const safeIdx = Math.max(0, Math.min(maxUnlockedIdx, Math.floor(Number(idx) || 0)));
+    data.lastLevelIdx = safeIdx;
+    data.lastPlayedDate = formatDateKey();
+    data.lastPlayedAt = Date.now();
+    save();
+    return safeIdx;
+  }
+
+  function getResumeLevelIdx() {
+    const maxUnlockedIdx = Math.max(0, Math.min(LEVELS.length - 1, (data.unlockedLevel || 1) - 1));
+    const idx = typeof data.lastLevelIdx === 'number' ? data.lastLevelIdx : maxUnlockedIdx;
+    return Math.max(0, Math.min(maxUnlockedIdx, Math.floor(idx)));
+  }
+
+  function saveRunCheckpoint(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+    const lvIdx = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(Number(snapshot.levelIdx) || 0)));
+    const now = Date.now();
+    data.activeRunCheckpoint = Object.assign({}, snapshot, {
+      levelIdx: lvIdx,
+      savedAt: now
+    });
+    data.lastLevelIdx = Math.min(lvIdx, Math.max(0, (data.unlockedLevel || 1) - 1));
+    data.lastPlayedDate = formatDateKey();
+    data.lastPlayedAt = now;
+    save();
+    return true;
+  }
+
+  function getRunCheckpoint() {
+    const cp = data.activeRunCheckpoint;
+    if (!cp || typeof cp !== 'object') return null;
+    const lvIdx = Math.floor(Number(cp.levelIdx));
+    const lv = LEVELS[lvIdx];
+    const now = Date.now();
+    const expired = !cp.savedAt || (now - cp.savedAt > CHECKPOINT_TTL_MS);
+    const invalidElapsed = typeof cp.elapsed !== 'number' || cp.elapsed <= 0 || !lv || cp.elapsed >= lv.duration;
+    if (expired || invalidElapsed || lvIdx < 0 || lvIdx >= LEVELS.length) {
+      data.activeRunCheckpoint = null;
+      save();
+      return null;
+    }
+    return Object.assign({}, cp);
+  }
+
+  function clearRunCheckpoint() {
+    if (data.activeRunCheckpoint !== null) {
+      data.activeRunCheckpoint = null;
+      save();
+    }
+  }
+
+  function setNpcBond(npcId, lv) {
+    if (!npcId) return;
+    data.npcBonds = data.npcBonds || {};
+    data.npcBonds[npcId] = Math.max(0, Math.min(3, Math.floor(Number(lv) || 0)));
+    save();
+  }
+
+  function getNpcBonds() {
+    return Object.assign({}, data.npcBonds || {});
+  }
+
+  function isCrossDayReturn() {
+    return Boolean(previousPlayedDate && previousPlayedDate !== formatDateKey());
+  }
+
+  function flush() {
+    save();
+    if (CLOUD_SYNC && wxApi && typeof wxApi.cloud === 'object') {
+      // 预留微信云开发同步
+    }
+    return true;
   }
 
   load();
@@ -790,8 +894,13 @@ function createStorage(wxApi) {
         data.stars[levelId] = Math.max(data.stars[levelId] || 0, stars);
         if (levelId < LEVELS.length) {
           data.unlockedLevel = Math.max(data.unlockedLevel, levelId + 1);
+          data.lastLevelIdx = Math.min(LEVELS.length - 1, levelId);
+        } else {
+          data.lastLevelIdx = LEVELS.length - 1;
         }
       }
+      data.lastPlayedDate = formatDateKey();
+      data.lastPlayedAt = Date.now();
       save();
     },
     buyUpgrade: function (id) {
@@ -899,6 +1008,15 @@ function createStorage(wxApi) {
     consumeArmedConsumables: consumeArmedConsumables,
     trackEvent: trackEvent,
     getAnalyticsSummary: getAnalyticsSummary,
+    setLastLevelIdx: setLastLevelIdx,
+    getResumeLevelIdx: getResumeLevelIdx,
+    saveRunCheckpoint: saveRunCheckpoint,
+    getRunCheckpoint: getRunCheckpoint,
+    clearRunCheckpoint: clearRunCheckpoint,
+    setNpcBond: setNpcBond,
+    getNpcBonds: getNpcBonds,
+    isCrossDayReturn: isCrossDayReturn,
+    flush: flush,
     recordEndless: function (wave, salary) {
       const w = Math.max(1, Math.floor(wave || 1));
       const s = Math.max(0, Math.floor(salary || 0));

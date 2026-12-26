@@ -61,7 +61,10 @@ const SFX_PATHS = {
   voice_npc_live: 'assets/sfx/voice_npc_live.mp3',
   voice_npc_print: 'assets/sfx/voice_npc_print.mp3',
   voice_npc_gala: 'assets/sfx/voice_npc_gala.mp3',
-  voice_npc_dog: 'assets/sfx/voice_npc_dog.wav'
+  voice_npc_dog: 'assets/sfx/voice_npc_dog.wav',
+  voice_welcome_back: 'assets/sfx/voice_welcome_back.mp3',
+  voice_save_ok: 'assets/sfx/voice_save_ok.mp3',
+  voice_ad_welfare_ok: 'assets/sfx/voice_ad_welfare_ok.mp3'
 };
 
 const MUTE_KEY = 'moyu_wx_muted';

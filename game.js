@@ -1,6 +1,6 @@
 'use strict';
 
-// 《按住摸鱼松手装忙》微信小游戏入口
+// 《打工人摸鱼大作战》微信小游戏入口
 // 纯 Canvas 2D + 微信原生小游戏接口实现，零网页依赖
 const { GAME_META, CONFIG } = require('./src/config');
 const { createStorage } = require('./src/storage');
@@ -47,10 +47,11 @@ function bootMiniGame(wxApi, rafFn) {
     ctx.scale(dpr, dpr);
   }
 
-  // 3. 初始化本地存档、广告管理器、音效管理器、游戏核心状态机、纯 Canvas 渲染器
+  // 3. 初始化本地存档、音效管理器、广告管理器、游戏核心状态机、纯 Canvas 渲染器
   const storage = createStorage(api);
-  const adManager = createAdManager(api, storage);
   const audioManager = createAudioManager(api);
+  const adManager = createAdManager(api, storage, { audio: audioManager });
+  if (typeof adManager.preloadAds === 'function') adManager.preloadAds();
   const engine = createGameEngine(storage, api, { audio: audioManager }, adManager);
   const renderer = createRenderer(canvas, layout, api);
 
@@ -69,7 +70,7 @@ function bootMiniGame(wxApi, rafFn) {
         return {
           title: s.titleInfo
             ? who + ' 在《' + GAME_META.title + '》赚到 ¥' + Math.floor(s.salary) + '（' + s.titleInfo.title + '），不服来战！'
-            : who + ' 邀请你挑战《' + GAME_META.title + '》，按住摸鱼松手装忙，不服来战！'
+            : who + ' 邀请你挑战《' + GAME_META.title + '》，按住摸鱼、松手装忙，不服来战！'
         };
       });
     }
@@ -156,6 +157,7 @@ function bootMiniGame(wxApi, rafFn) {
   function handleButtonHit(hit) {
     const s = engine.state;
     if (hit.id === 'cancelMockAd') { adManager.cancelMock(); return true; }
+    if (hit.id === 'resumeCheckpoint') { return engine.resumeFromCheckpoint(); }
     if (hit.id === 'startGame') { engine.openPreRunBuffOrStart(s.levelIdx); return true; }
     if (hit.id === 'startGameDirect') { engine.startLevel(s.levelIdx); return true; }
     if (hit.id === 'openRulesModal') { s.returnPhase = s.phase; s.phase = 'RULES'; return true; }
@@ -214,7 +216,7 @@ function bootMiniGame(wxApi, rafFn) {
     if (hit.id === 'equipSkin') { engine.equipSkin(hit.data); return true; }
     if (hit.id === 'toggleWardrobePose') { return engine.toggleWardrobePose(); }
     if (hit.id === 'selectTitle') { engine.selectTitle(hit.data); return true; }
-    if (hit.id === 'pause') { s.phase = 'PAUSED'; holdingAction = false; engine.setPressing(false); return true; }
+    if (hit.id === 'pause') { holdingAction = false; engine.pauseGame(true); return true; }
     if (hit.id === 'resume') { s.phase = 'PLAYING'; return true; }
     if (hit.id === 'restart') { engine.startLevel(s.levelIdx); return true; }
     if (hit.id === 'nextLevel') {
@@ -226,6 +228,7 @@ function bootMiniGame(wxApi, rafFn) {
       adManager.hideBanner();
       s.phase = 'MENU';
       if (typeof engine.syncSkinFromStorage === 'function') engine.syncSkinFromStorage();
+      if (typeof storage.flush === 'function') storage.flush();
       holdingAction = false;
       engine.setPressing(false);
       return true;
@@ -259,12 +262,16 @@ function bootMiniGame(wxApi, rafFn) {
     const y = touch.clientY;
     const hit = renderer.hitTest(x, y);
 
-    // 模拟广告遮罩播放期间锁定游戏操作
-    if (adManager.getMockState()) {
-      if (hit && hit.id === 'cancelMockAd') {
+    // 福利/广告遮罩或真广告播放期间锁定游戏操作
+    if (typeof adManager.isBusy === 'function' ? adManager.isBusy() : !!adManager.getMockState()) {
+      if (adManager.getMockState() && hit && hit.id === 'cancelMockAd') {
         adManager.cancelMock();
       }
       return;
+    }
+
+    if (engine.state.phase === 'MENU' && typeof engine.playWelcomeBackVoiceOnce === 'function') {
+      engine.playWelcomeBackVoiceOnce();
     }
 
     if (engine.state.phase === 'CATCH_FREEZE') {
@@ -348,9 +355,11 @@ function bootMiniGame(wxApi, rafFn) {
     });
   }
 
-  // 切后台自动暂停，保护玩家不被白白抓包；切回与音频中断恢复自动续播 BGM
+  // 切后台自动存盘与暂停，保护玩家不被白白抓包；切回与音频中断恢复自动续播 BGM
   if (typeof api.onHide === 'function') {
     api.onHide(function () {
+      if (typeof engine.saveCheckpointNow === 'function') engine.saveCheckpointNow(false);
+      if (typeof storage.flush === 'function') storage.flush();
       audioManager.stopBgm(false);
       if (engine.state.phase === 'PLAYING') {
         engine.state.phase = 'PAUSED';
@@ -383,7 +392,9 @@ function bootMiniGame(wxApi, rafFn) {
 
     adManager.step(dt);
     engine.state.mockAd = adManager.getMockState();
-    const adActive = !!(engine.state.mockAd && engine.state.mockAd.active);
+    const adActive = typeof adManager.isBusy === 'function'
+      ? adManager.isBusy()
+      : !!(engine.state.mockAd && engine.state.mockAd.active);
     if (!adActive) {
       engine.step(dt);
     }

@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#090d16" />
   <link rel="icon" href="images/icon-512.png" />
   <link rel="apple-touch-icon" href="images/icon-512.png" />
-  <title>按住摸鱼松手装忙</title>
+  <title>打工人摸鱼大作战</title>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     html, body {
@@ -91,11 +91,11 @@
 </head>
 <body>
   <main class="sr-only">
-    <h1>《按住摸鱼松手装忙》V11.1.0</h1>
+    <h1>《打工人摸鱼大作战》V12.0.0</h1>
     <p>按住屏幕摸鱼赚钱，老板回头预警时立刻松手切回装忙。含10大职场关卡、6位特色老板、13位专属同事NPC、真·换装立绘与皮肤柜、3段式真人走位切区、12:00-14:00真午休干饭模式、7日签到与18种安全词职场图鉴。</p>
   </main>
   <noscript>
-    <div style="padding:20px;color:#fef08a;text-align:center;">请开启浏览器 JavaScript 以游玩《按住摸鱼松手装忙》。</div>
+    <div style="padding:20px;color:#fef08a;text-align:center;">请开启浏览器 JavaScript 以游玩《打工人摸鱼大作战》。</div>
   </noscript>
   <div class="mobile-shell">
     <canvas id="gameCanvas"></canvas>
@@ -386,8 +386,8 @@
 
 // ==================== V1 商业化、合规与全局开关 ====================
 const GAME_META = {
-  title: '按住摸鱼松手装忙',
-  version: '11.1.0',
+  title: '打工人摸鱼大作战',
+  version: '12.0.0',
   tagline: '按住摸鱼赚钱 · 松手切屏装忙',
   bottomPenaltyCopy: '本周垫底请喝奶茶'
 };
@@ -483,27 +483,37 @@ const ASSET_PATHS = {
   prop_codex_badge: 'assets/prop_codex_badge.png',
   prop_gift_box: 'assets/prop_gift_box.png',
   prop_ad_video_badge: 'assets/prop_ad_video_badge.png',
-  prop_rules_book: 'assets/prop_rules_book.png'
+  prop_rules_book: 'assets/prop_rules_book.png',
+  prop_save_badge: 'assets/prop_save_badge.png',
+  prop_wechat_ad_ticket: 'assets/prop_wechat_ad_ticket.png'
 };
 
 // 广告总配置（统一收敛到 src/ad.js 调用）
 const AD_CONFIG = {
-  MOCK_MODE: true, // 上线开通流量主后改为 false
-  INTERSTITIAL_ENABLED: false, // 个人主体默认关闭强制插屏
-  BANNER_ENABLED: false,       // 个人主体默认关闭局内 Banner
+  // 'REVIEW_FREE' : 提审安全模式（零广告/模拟字样，点击领职场福利，防审核误判）
+  // 'MOCK'        : 本地/浏览器开发模式（2秒模拟弹窗）
+  // 'WECHAT_LIVE' : 微信正式流量主模式（调用 wx.createRewardedVideoAd 等真接口）
+  MODE: 'REVIEW_FREE',
+  MOCK_MODE: false, // 保留兼容字段，统一以 MODE 为准（MODE === 'MOCK'）
+  INTERSTITIAL_ENABLED: false, // 个人主体初期建议 false；流量主开通后再按需开启
+  BANNER_ENABLED: false,       // 个人主体初期建议 false；流量主开通后再按需开启
+  INTERSTITIAL_COOLDOWN_SEC: 90,
+  INTERSTITIAL_BOOT_GRACE_SEC: 60,
   MAX_IN_RUN_PROMPTS: 2, // 单局主动救命引导上限（急救复活 + 连击保护）
-  MOCK_DURATION_SEC: 3,
+  MOCK_DURATION_SEC: 2,
+  // 懒人兜底：如果前期只在微信后台申请了 1 个激励视频广告位，填在这里即可全点位自动复用
+  DEFAULT_REWARD_UNIT_ID: '',
   UNIT_IDS: {
-    REWARD_REVIVE: 'adunit-revive-placeholder',
-    REWARD_DOUBLE: 'adunit-double-placeholder',
-    REWARD_SKIN: 'adunit-skin-placeholder',
-    REWARD_BUFF: 'adunit-buff-placeholder',
-    REWARD_COMBO: 'adunit-combo-placeholder',
-    REWARD_LUNCH_ALL: 'adunit-lunch-all-placeholder',
-    REWARD_CHALLENGE: 'adunit-challenge-placeholder',
-    REWARD_CHECKIN: 'adunit-checkin-placeholder',
-    INTERSTITIAL: 'adunit-interstitial-placeholder',
-    BANNER: 'adunit-banner-placeholder'
+    REWARD_REVIVE: '',
+    REWARD_DOUBLE: '',
+    REWARD_SKIN: '',
+    REWARD_BUFF: '',
+    REWARD_COMBO: '',
+    REWARD_LUNCH_ALL: '',
+    REWARD_CHALLENGE: '',
+    REWARD_CHECKIN: '',
+    INTERSTITIAL: '',
+    BANNER: ''
   }
 };
 
@@ -2171,9 +2181,10 @@ const SLOT_TITLES = {
 
 function createAdManager(wxApi, storage, options) {
   const opts = options || {};
+  const audio = opts.audio || null;
   const cfg = Object.assign({}, AD_CONFIG, opts.adConfig || {});
   const unitIds = Object.assign({}, AD_CONFIG.UNIT_IDS, (opts.adConfig && opts.adConfig.UNIT_IDS) || {});
-  const mockDuration = typeof cfg.MOCK_DURATION_SEC === 'number' ? cfg.MOCK_DURATION_SEC : 3;
+  const mockDuration = typeof cfg.MOCK_DURATION_SEC === 'number' ? cfg.MOCK_DURATION_SEC : 2;
 
   const runQuota = {
     promptsShown: 0,
@@ -2186,9 +2197,82 @@ function createAdManager(wxApi, storage, options) {
 
   let mockOverlay = null;
   let activePending = null;
+  let realAdShowing = false;
   let bannerInstance = null;
   let bannerVisible = false;
   const rewardedCache = {};
+  const bootAtMs = Date.now();
+  let lastInterstitialAtMs = 0;
+
+  function getMode() {
+    if (cfg.MODE === 'REVIEW_FREE' || cfg.MODE === 'MOCK' || cfg.MODE === 'WECHAT_LIVE') {
+      return cfg.MODE;
+    }
+    return cfg.MOCK_MODE ? 'MOCK' : 'WECHAT_LIVE';
+  }
+
+  function isBusy() {
+    return Boolean((mockOverlay && mockOverlay.active) || realAdShowing);
+  }
+
+  function getCtaPrefix() {
+    return getMode() === 'REVIEW_FREE' ? '🎁 免费领' : '🎬 看视频';
+  }
+
+  function isValidUnitId(id) {
+    if (!id || typeof id !== 'string') return false;
+    const s = id.trim();
+    return s.length > 0 && s.indexOf('placeholder') === -1;
+  }
+
+  function resolveRewardUnitId(slot) {
+    if (isValidUnitId(unitIds[slot])) return unitIds[slot].trim();
+    if (isValidUnitId(cfg.DEFAULT_REWARD_UNIT_ID)) return cfg.DEFAULT_REWARD_UNIT_ID.trim();
+    return '';
+  }
+
+  function preloadAds() {
+    if (getMode() !== 'WECHAT_LIVE') return;
+    if (!wxApi || typeof wxApi.createRewardedVideoAd !== 'function') return;
+    const seen = {};
+    Object.keys(AD_SLOTS).forEach(function (k) {
+      if (k.indexOf('REWARD_') !== 0) return;
+      const uid = resolveRewardUnitId(AD_SLOTS[k]);
+      if (!uid || seen[uid]) return;
+      seen[uid] = true;
+      try {
+        if (!rewardedCache[uid]) {
+          rewardedCache[uid] = wxApi.createRewardedVideoAd({ adUnitId: uid });
+        }
+        if (rewardedCache[uid] && typeof rewardedCache[uid].load === 'function') {
+          const p = rewardedCache[uid].load();
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        }
+      } catch (e) {}
+    });
+  }
+
+  function getAdDebugSummary() {
+    const mode = getMode();
+    const configuredSlots = [];
+    Object.keys(AD_SLOTS).forEach(function (k) {
+      if (k.indexOf('REWARD_') === 0 && isValidUnitId(unitIds[AD_SLOTS[k]])) {
+        configuredSlots.push(AD_SLOTS[k]);
+      }
+    });
+    const now = Date.now();
+    const coolLeft = Math.max(
+      0,
+      Math.ceil(((cfg.INTERSTITIAL_COOLDOWN_SEC || 90) * 1000 - (now - lastInterstitialAtMs)) / 1000)
+    );
+    return {
+      mode: mode,
+      defaultRewardReady: isValidUnitId(cfg.DEFAULT_REWARD_UNIT_ID) || configuredSlots.length > 0,
+      configuredSlots: configuredSlots,
+      realAdShowing: realAdShowing,
+      interstitialReadyInSec: lastInterstitialAtMs > 0 ? coolLeft : 0
+    };
+  }
 
   function track(eventName, payload) {
     if (storage && typeof storage.trackEvent === 'function') {
@@ -2280,9 +2364,12 @@ function createAdManager(wxApi, storage, options) {
 
     if (rewarded) {
       markInRunSlotUsed(pending.slot);
-      track('ad_complete', { slot: pending.slot, mock: true, targetId: pending.targetId || '' });
-      if (pending.onReward) pending.onReward({ slot: pending.slot, mock: true, targetId: pending.targetId });
-      pending.resolve({ ok: true, rewarded: true, slot: pending.slot, mock: true });
+      track('ad_complete', { slot: pending.slot, mock: true, mode: pending.mode || getMode(), targetId: pending.targetId || '' });
+      if (audio && typeof audio.playVoice === 'function') {
+        audio.playVoice('voice_ad_welfare_ok', { priority: 1, volume: 0.72 });
+      }
+      if (pending.onReward) pending.onReward({ slot: pending.slot, mock: true, mode: pending.mode || getMode(), targetId: pending.targetId });
+      pending.resolve({ ok: true, rewarded: true, slot: pending.slot, mock: true, mode: pending.mode || getMode() });
     } else {
       if (pending.onCancel) pending.onCancel({ slot: pending.slot, cancelled: !!cancelled, mock: true });
       pending.resolve({ ok: false, rewarded: false, cancelled: !!cancelled, slot: pending.slot, mock: true });
@@ -2320,30 +2407,41 @@ function createAdManager(wxApi, storage, options) {
 
   function showRewardedVideo(slot, callbacks) {
     const cb = callbacks || {};
+    const mode = getMode();
     if (!canShowInRunAd(slot)) {
       const limitErr = { ok: false, rewarded: false, reason: 'quota_exceeded', slot: slot };
       if (cb.onFail) cb.onFail(limitErr);
       return Promise.resolve(limitErr);
     }
 
-    track('ad_click', { slot: slot, mock: !!cfg.MOCK_MODE, targetId: cb.targetId || '' });
+    if (isBusy()) {
+      return Promise.resolve({ ok: false, rewarded: false, reason: 'ad_busy', slot: slot });
+    }
 
-    if (cfg.MOCK_MODE) {
-      if (activePending) {
-        return Promise.resolve({ ok: false, rewarded: false, reason: 'ad_busy', slot: slot });
-      }
+    track('ad_click', { slot: slot, mock: mode !== 'WECHAT_LIVE', mode: mode, targetId: cb.targetId || '' });
+
+    if (mode === 'REVIEW_FREE' || mode === 'MOCK') {
+      const isReviewFree = mode === 'REVIEW_FREE';
+      const rawTitle = cb.title || SLOT_TITLES[slot] || (isReviewFree ? '职场福利派发' : '激励视频奖励');
+      const safeTitle = isReviewFree
+        ? rawTitle.replace(/看?激励视频|模拟广告|测试点击率|看视频/g, '免费领取')
+        : rawTitle;
       return new Promise(function (resolve) {
         mockOverlay = {
           active: true,
+          isReviewFree: isReviewFree,
+          mode: mode,
           slot: slot,
-          title: cb.title || SLOT_TITLES[slot] || '模拟激励视频',
-          hint: '精彩推荐播放中，即将发放奖励',
+          title: safeTitle,
+          hint: isReviewFree ? '🎁 职场福利派发中…' : '🎬 精彩推荐播放中…',
+          subHint: isReviewFree ? '正在为您派发打工人专属福利，即将生效' : '精彩推荐播放中，即将发放奖励',
           totalSec: mockDuration,
           remainSec: mockDuration,
           completed: false
         };
         activePending = {
           slot: slot,
+          mode: mode,
           targetId: cb.targetId || '',
           resolve: resolve,
           onReward: cb.onReward,
@@ -2354,30 +2452,55 @@ function createAdManager(wxApi, storage, options) {
 
     // 微信真实流量主激励视频
     if (!wxApi || typeof wxApi.createRewardedVideoAd !== 'function') {
-      const noApi = { ok: false, rewarded: false, reason: 'api_unavailable', slot: slot };
+      const noApi = {
+        ok: false,
+        rewarded: false,
+        reason: 'api_unavailable',
+        friendlyMsg: '老板把网线拔了，稍后再试',
+        slot: slot
+      };
       if (cb.onFail) cb.onFail(noApi);
       return Promise.resolve(noApi);
     }
 
-    const adUnitId = unitIds[slot];
+    const adUnitId = resolveRewardUnitId(slot);
     if (!adUnitId) {
-      const noUnit = { ok: false, rewarded: false, reason: 'missing_unit_id', slot: slot };
+      const noUnit = {
+        ok: false,
+        rewarded: false,
+        reason: 'missing_unit_id',
+        friendlyMsg: '广告位配置中，请稍后再试',
+        slot: slot
+      };
       if (cb.onFail) cb.onFail(noUnit);
       return Promise.resolve(noUnit);
     }
 
     return new Promise(function (resolve) {
       let settled = false;
+      realAdShowing = true;
+      if (audio && typeof audio.stopBgm === 'function') {
+        audio.stopBgm(false);
+      }
+
+      function cleanupAudioAndLock() {
+        realAdShowing = false;
+        if (audio && typeof audio.resumeFromInterruption === 'function') {
+          audio.resumeFromInterruption();
+        }
+      }
+
       function done(result) {
         if (settled) return;
         settled = true;
+        cleanupAudioAndLock();
         resolve(result);
       }
 
-      let ad = rewardedCache[slot];
+      let ad = rewardedCache[adUnitId];
       if (!ad) {
         ad = wxApi.createRewardedVideoAd({ adUnitId: adUnitId });
-        rewardedCache[slot] = ad;
+        rewardedCache[adUnitId] = ad;
       }
 
       function onClose(res) {
@@ -2386,9 +2509,9 @@ function createAdManager(wxApi, storage, options) {
         const ended = Boolean(res && res.isEnded);
         if (ended) {
           markInRunSlotUsed(slot);
-          track('ad_complete', { slot: slot, mock: false, targetId: cb.targetId || '' });
-          if (cb.onReward) cb.onReward({ slot: slot, mock: false, targetId: cb.targetId });
-          done({ ok: true, rewarded: true, slot: slot, mock: false });
+          track('ad_complete', { slot: slot, mock: false, mode: 'WECHAT_LIVE', targetId: cb.targetId || '' });
+          if (cb.onReward) cb.onReward({ slot: slot, mock: false, mode: 'WECHAT_LIVE', targetId: cb.targetId });
+          done({ ok: true, rewarded: true, slot: slot, mock: false, mode: 'WECHAT_LIVE' });
         } else {
           if (cb.onCancel) cb.onCancel({ slot: slot, cancelled: true, mock: false });
           done({ ok: false, rewarded: false, cancelled: true, slot: slot, mock: false });
@@ -2398,11 +2521,16 @@ function createAdManager(wxApi, storage, options) {
       function onError(err) {
         if (typeof ad.offClose === 'function') ad.offClose(onClose);
         if (typeof ad.offError === 'function') ad.offError(onError);
+        const code = err && typeof err.errCode === 'number' ? err.errCode : 0;
+        const msg = (code >= 1005 && code <= 1008)
+          ? '广告组件准备中，请稍后再试'
+          : '老板把网线拔了，稍后再试';
         const failRes = {
           ok: false,
           rewarded: false,
           reason: 'ad_error',
-          friendlyMsg: '老板把网线拔了，稍后再试',
+          errCode: code,
+          friendlyMsg: msg,
           error: err,
           slot: slot
         };
@@ -2414,11 +2542,18 @@ function createAdManager(wxApi, storage, options) {
       if (typeof ad.onError === 'function') ad.onError(onError);
 
       try {
-        ad.show().catch(function () {
-          ad.load()
-            .then(function () { return ad.show(); })
-            .catch(onError);
-        });
+        const showP = ad.show();
+        if (showP && typeof showP.catch === 'function') {
+          showP.catch(function () {
+            if (typeof ad.load === 'function') {
+              ad.load()
+                .then(function () { return ad.show(); })
+                .catch(onError);
+            } else {
+              onError({ errCode: 1004 });
+            }
+          });
+        }
       } catch (e) {
         onError(e);
       }
@@ -2430,6 +2565,10 @@ function createAdManager(wxApi, storage, options) {
   }
 
   function showInterstitial(scene) {
+    const mode = getMode();
+    if (mode === 'REVIEW_FREE') {
+      return Promise.resolve({ ok: false, reason: 'review_free_mode' });
+    }
     if (!cfg.INTERSTITIAL_ENABLED) {
       return Promise.resolve({ ok: false, reason: 'disabled_by_config' });
     }
@@ -2439,31 +2578,46 @@ function createAdManager(wxApi, storage, options) {
     if (storage && typeof storage.hasRemovedAds === 'function' && storage.hasRemovedAds()) {
       return Promise.resolve({ ok: false, reason: 'ads_removed' });
     }
-    track('ad_click', { slot: AD_SLOTS.INTERSTITIAL, scene: scene, mock: !!cfg.MOCK_MODE });
-    if (cfg.MOCK_MODE) {
+    const now = Date.now();
+    if (now - bootAtMs < (cfg.INTERSTITIAL_BOOT_GRACE_SEC || 60) * 1000) {
+      return Promise.resolve({ ok: false, reason: 'boot_grace' });
+    }
+    if (lastInterstitialAtMs > 0 && now - lastInterstitialAtMs < (cfg.INTERSTITIAL_COOLDOWN_SEC || 90) * 1000) {
+      return Promise.resolve({ ok: false, reason: 'cooldown' });
+    }
+
+    track('ad_click', { slot: AD_SLOTS.INTERSTITIAL, scene: scene, mock: mode === 'MOCK' });
+    if (mode === 'MOCK') {
+      lastInterstitialAtMs = now;
       track('ad_complete', { slot: AD_SLOTS.INTERSTITIAL, scene: scene, mock: true });
       return Promise.resolve({ ok: true, mock: true, scene: scene });
     }
-    if (!wxApi || typeof wxApi.createInterstitialAd !== 'function') {
-      return Promise.resolve({ ok: false, reason: 'api_unavailable' });
+    if (!wxApi || typeof wxApi.createInterstitialAd !== 'function' || !isValidUnitId(unitIds.INTERSTITIAL)) {
+      return Promise.resolve({ ok: false, reason: 'api_or_unit_unavailable' });
     }
     try {
-      const interstitial = wxApi.createInterstitialAd({ adUnitId: unitIds.INTERSTITIAL });
+      const interstitial = wxApi.createInterstitialAd({ adUnitId: unitIds.INTERSTITIAL.trim() });
+      if (audio && typeof audio.stopBgm === 'function') audio.stopBgm(false);
       return interstitial.show().then(function () {
+        lastInterstitialAtMs = Date.now();
+        if (audio && typeof audio.resumeFromInterruption === 'function') audio.resumeFromInterruption();
         track('ad_complete', { slot: AD_SLOTS.INTERSTITIAL, scene: scene, mock: false });
         return { ok: true, mock: false, scene: scene };
       }).catch(function (err) {
+        if (audio && typeof audio.resumeFromInterruption === 'function') audio.resumeFromInterruption();
         return { ok: false, reason: 'show_failed', error: err };
       });
     } catch (e) {
+      if (audio && typeof audio.resumeFromInterruption === 'function') audio.resumeFromInterruption();
       return Promise.resolve({ ok: false, reason: 'exception', error: e });
     }
   }
 
   function showBanner(scene, layout) {
-    if (!cfg.BANNER_ENABLED) {
+    const mode = getMode();
+    if (mode !== 'WECHAT_LIVE' || !cfg.BANNER_ENABLED || !isValidUnitId(unitIds.BANNER)) {
       hideBanner();
-      return { ok: false, reason: 'disabled_by_config' };
+      return { ok: false, reason: 'disabled_or_not_live' };
     }
     if (!isInterstitialAllowedScene(scene)) {
       hideBanner();
@@ -2472,21 +2626,28 @@ function createAdManager(wxApi, storage, options) {
     if (storage && typeof storage.hasRemovedAds === 'function' && storage.hasRemovedAds()) {
       return { ok: false, reason: 'ads_removed' };
     }
-    if (cfg.MOCK_MODE) {
-      bannerVisible = true;
-      return { ok: true, mock: true, visible: true, scene: scene };
-    }
     if (!wxApi || typeof wxApi.createBannerAd !== 'function') {
       return { ok: false, reason: 'api_unavailable' };
     }
     try {
       const w = (layout && layout.width) || 375;
       const h = (layout && layout.height) || 667;
+      const safeBot = (layout && layout.safeBottom) || 12;
+      const targetW = Math.min(w, 320);
       if (!bannerInstance) {
         bannerInstance = wxApi.createBannerAd({
-          adUnitId: unitIds.BANNER,
-          style: { left: 0, top: h - 90, width: Math.min(w, 320) }
+          adUnitId: unitIds.BANNER.trim(),
+          style: { left: Math.max(0, Math.floor((w - targetW) * 0.5)), top: h - safeBot - 90, width: targetW }
         });
+        if (bannerInstance && typeof bannerInstance.onResize === 'function') {
+          bannerInstance.onResize(function (res) {
+            if (!bannerInstance || !bannerInstance.style) return;
+            const bw = (res && res.width) || targetW;
+            const bh = (res && res.height) || 90;
+            bannerInstance.style.left = Math.max(0, Math.floor((w - bw) * 0.5));
+            bannerInstance.style.top = Math.max(0, h - safeBot - bh);
+          });
+        }
       }
       if (bannerInstance && typeof bannerInstance.show === 'function') {
         bannerInstance.show();
@@ -2509,6 +2670,11 @@ function createAdManager(wxApi, storage, options) {
 
   return {
     AD_SLOTS: AD_SLOTS,
+    getMode: getMode,
+    isBusy: isBusy,
+    getCtaPrefix: getCtaPrefix,
+    preloadAds: preloadAds,
+    getAdDebugSummary: getAdDebugSummary,
     resetRunQuota: resetRunQuota,
     getRunQuota: getRunQuota,
     canShowInRunAd: canShowInRunAd,
@@ -2619,7 +2785,10 @@ const SFX_PATHS = {
   voice_npc_live: 'assets/sfx/voice_npc_live.mp3',
   voice_npc_print: 'assets/sfx/voice_npc_print.mp3',
   voice_npc_gala: 'assets/sfx/voice_npc_gala.mp3',
-  voice_npc_dog: 'assets/sfx/voice_npc_dog.wav'
+  voice_npc_dog: 'assets/sfx/voice_npc_dog.wav',
+  voice_welcome_back: 'assets/sfx/voice_welcome_back.mp3',
+  voice_save_ok: 'assets/sfx/voice_save_ok.mp3',
+  voice_ad_welfare_ok: 'assets/sfx/voice_ad_welfare_ok.mp3'
 };
 
 const MUTE_KEY = 'moyu_wx_muted';
@@ -2940,7 +3109,9 @@ const {
 } = require('./config');
 
 const STORAGE_KEY = 'moyu_wx_save_v1';
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
+const CHECKPOINT_TTL_MS = 7 * 24 * 3600 * 1000;
+const CLOUD_SYNC = false; // 预留微信云开发开关，个人主体本地存档默认 false
 
 // 基础敏感词过滤列表（使用 Unicode 转义避免源码明文残留）
 const BLOCKED_TERMS = [
@@ -3029,6 +3200,13 @@ function createDefaultSave(todayStr) {
     adDailyUsage: { date: today, checkinDouble: 0, challengeAd: 0 },
     guidesSeen: { l2Zone: false, l3Reverse: false, highSusp: false },
 
+    // V12 跨天进度接续与局内断点存档
+    lastLevelIdx: 0,
+    lastPlayedDate: today,
+    lastPlayedAt: 0,
+    npcBonds: {},
+    activeRunCheckpoint: null,
+
     // V2 无尽摸鱼狂飙战绩
     endlessBestWave: 0,
     endlessBestSalary: 0,
@@ -3089,6 +3267,18 @@ function createStorage(wxApi) {
     merged.adRefuseStreak = Object.assign({}, def.adRefuseStreak, (raw && raw.adRefuseStreak) || {});
     merged.adDailyUsage = Object.assign({}, def.adDailyUsage, (raw && raw.adDailyUsage) || {});
     merged.guidesSeen = Object.assign({}, def.guidesSeen, (raw && raw.guidesSeen) || {});
+    const maxUnlockedIdx = Math.max(0, Math.min(LEVELS.length - 1, (merged.unlockedLevel || 1) - 1));
+    if (typeof merged.lastLevelIdx !== 'number' || merged.lastLevelIdx < 0 || merged.lastLevelIdx > maxUnlockedIdx) {
+      merged.lastLevelIdx = maxUnlockedIdx;
+    }
+    if (typeof merged.lastPlayedDate !== 'string' || !merged.lastPlayedDate) {
+      merged.lastPlayedDate = def.lastPlayedDate;
+    }
+    if (typeof merged.lastPlayedAt !== 'number') merged.lastPlayedAt = 0;
+    merged.npcBonds = Object.assign({}, (raw && raw.npcBonds) || {});
+    if (!merged.activeRunCheckpoint || typeof merged.activeRunCheckpoint !== 'object') {
+      merged.activeRunCheckpoint = null;
+    }
     merged.schemaVersion = SCHEMA_VERSION;
     if (!Array.isArray(merged.iap.ownedProducts)) merged.iap.ownedProducts = [];
     if (!Array.isArray(merged.analytics.activeDates)) merged.analytics.activeDates = [def.analytics.firstVisitDate];
@@ -3134,26 +3324,109 @@ function createStorage(wxApi) {
     return data.daily;
   }
 
+  let previousPlayedDate = '';
+
   function load() {
     let migrated = false;
     try {
       const raw = wxApi && typeof wxApi.getStorageSync === 'function' ? wxApi.getStorageSync(STORAGE_KEY) : null;
       if (raw && typeof raw === 'object') {
+        previousPlayedDate = raw.lastPlayedDate || '';
         migrated = !raw.schemaVersion || raw.schemaVersion < SCHEMA_VERSION;
         data = mergeSave(raw);
       } else if (typeof raw === 'string' && raw.length > 0) {
         const parsed = JSON.parse(raw);
+        previousPlayedDate = parsed.lastPlayedDate || '';
         migrated = !parsed.schemaVersion || parsed.schemaVersion < SCHEMA_VERSION;
         data = mergeSave(parsed);
       } else {
+        previousPlayedDate = '';
         data = createDefaultSave();
       }
     } catch (e) {
+      previousPlayedDate = '';
       data = createDefaultSave();
     }
     ensureDailyReset();
     if (migrated) save();
     return data;
+  }
+
+  function setLastLevelIdx(idx) {
+    const maxUnlockedIdx = Math.max(0, Math.min(LEVELS.length - 1, (data.unlockedLevel || 1) - 1));
+    const safeIdx = Math.max(0, Math.min(maxUnlockedIdx, Math.floor(Number(idx) || 0)));
+    data.lastLevelIdx = safeIdx;
+    data.lastPlayedDate = formatDateKey();
+    data.lastPlayedAt = Date.now();
+    save();
+    return safeIdx;
+  }
+
+  function getResumeLevelIdx() {
+    const maxUnlockedIdx = Math.max(0, Math.min(LEVELS.length - 1, (data.unlockedLevel || 1) - 1));
+    const idx = typeof data.lastLevelIdx === 'number' ? data.lastLevelIdx : maxUnlockedIdx;
+    return Math.max(0, Math.min(maxUnlockedIdx, Math.floor(idx)));
+  }
+
+  function saveRunCheckpoint(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+    const lvIdx = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(Number(snapshot.levelIdx) || 0)));
+    const now = Date.now();
+    data.activeRunCheckpoint = Object.assign({}, snapshot, {
+      levelIdx: lvIdx,
+      savedAt: now
+    });
+    data.lastLevelIdx = Math.min(lvIdx, Math.max(0, (data.unlockedLevel || 1) - 1));
+    data.lastPlayedDate = formatDateKey();
+    data.lastPlayedAt = now;
+    save();
+    return true;
+  }
+
+  function getRunCheckpoint() {
+    const cp = data.activeRunCheckpoint;
+    if (!cp || typeof cp !== 'object') return null;
+    const lvIdx = Math.floor(Number(cp.levelIdx));
+    const lv = LEVELS[lvIdx];
+    const now = Date.now();
+    const expired = !cp.savedAt || (now - cp.savedAt > CHECKPOINT_TTL_MS);
+    const invalidElapsed = typeof cp.elapsed !== 'number' || cp.elapsed <= 0 || !lv || cp.elapsed >= lv.duration;
+    if (expired || invalidElapsed || lvIdx < 0 || lvIdx >= LEVELS.length) {
+      data.activeRunCheckpoint = null;
+      save();
+      return null;
+    }
+    return Object.assign({}, cp);
+  }
+
+  function clearRunCheckpoint() {
+    if (data.activeRunCheckpoint !== null) {
+      data.activeRunCheckpoint = null;
+      save();
+    }
+  }
+
+  function setNpcBond(npcId, lv) {
+    if (!npcId) return;
+    data.npcBonds = data.npcBonds || {};
+    data.npcBonds[npcId] = Math.max(0, Math.min(3, Math.floor(Number(lv) || 0)));
+    save();
+  }
+
+  function getNpcBonds() {
+    return Object.assign({}, data.npcBonds || {});
+  }
+
+  function isCrossDayReturn() {
+    return Boolean(previousPlayedDate && previousPlayedDate !== formatDateKey());
+  }
+
+  function flush() {
+    save();
+    if (CLOUD_SYNC && wxApi && typeof wxApi.cloud === 'object') {
+      // 预留微信云开发同步
+    }
+    return true;
   }
 
   load();
@@ -3723,8 +3996,13 @@ function createStorage(wxApi) {
         data.stars[levelId] = Math.max(data.stars[levelId] || 0, stars);
         if (levelId < LEVELS.length) {
           data.unlockedLevel = Math.max(data.unlockedLevel, levelId + 1);
+          data.lastLevelIdx = Math.min(LEVELS.length - 1, levelId);
+        } else {
+          data.lastLevelIdx = LEVELS.length - 1;
         }
       }
+      data.lastPlayedDate = formatDateKey();
+      data.lastPlayedAt = Date.now();
       save();
     },
     buyUpgrade: function (id) {
@@ -3832,6 +4110,15 @@ function createStorage(wxApi) {
     consumeArmedConsumables: consumeArmedConsumables,
     trackEvent: trackEvent,
     getAnalyticsSummary: getAnalyticsSummary,
+    setLastLevelIdx: setLastLevelIdx,
+    getResumeLevelIdx: getResumeLevelIdx,
+    saveRunCheckpoint: saveRunCheckpoint,
+    getRunCheckpoint: getRunCheckpoint,
+    clearRunCheckpoint: clearRunCheckpoint,
+    setNpcBond: setNpcBond,
+    getNpcBonds: getNpcBonds,
+    isCrossDayReturn: isCrossDayReturn,
+    flush: flush,
     recordEndless: function (wave, salary) {
       const w = Math.max(1, Math.floor(wave || 1));
       const s = Math.max(0, Math.floor(salary || 0));
@@ -3970,12 +4257,26 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
   const ad = adManager || (cb && cb.adManager) || null;
   const audio = audioManager || (cb && cb.audio) || null;
 
+  const initialCp = typeof storage.getRunCheckpoint === 'function' ? storage.getRunCheckpoint() : null;
+  const initialLvIdx = initialCp
+    ? clamp(initialCp.levelIdx, 0, LEVELS.length - 1)
+    : (typeof storage.getResumeLevelIdx === 'function'
+      ? storage.getResumeLevelIdx()
+      : clamp((storage.get().unlockedLevel || 1) - 1, 0, LEVELS.length - 1));
+
   const state = {
     phase: 'MENU', // MENU / LEVELS / SHOP / CODEX / RANK / DAILY / WARDROBE / DEBUG_STATS / PLAYING / ROGUE / CATCH_FREEZE / REVIVE_PROMPT / PAUSED / RESULT
     returnPhase: 'MENU',
-    levelIdx: clamp((storage.get().unlockedLevel || 1) - 1, 0, LEVELS.length - 1),
+    levelIdx: initialLvIdx,
     totalTime: 0,
     elapsed: 0,
+    saveToastTimer: 0,
+    saveToastText: '进度已自动存档',
+    checkpointAutoSaveAcc: 0,
+    welcomeVoicePlayed: false,
+    adMode: (ad && typeof ad.getMode === 'function') ? ad.getMode() : 'REVIEW_FREE',
+    adCtaPrefix: (ad && typeof ad.getCtaPrefix === 'function') ? ad.getCtaPrefix() : '🎁 免费领',
+    adDebugSummary: (ad && typeof ad.getAdDebugSummary === 'function') ? ad.getAdDebugSummary() : null,
     dailyRule: DAILY_RULES[0],
     enableV4Legacy: ENABLE_V4_LEGACY,
 
@@ -4993,6 +5294,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     };
     if (audio) audio.play('sneakSteps', { volume: 0.78 });
     vibrate('light');
+    saveCheckpointNow(false);
     return true;
   }
 
@@ -5385,9 +5687,93 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.phase = 'CATCH_FREEZE';
   }
 
-  function startLevel(idx) {
+  function saveCheckpointNow(showToast) {
+    if (typeof storage.saveRunCheckpoint !== 'function') return false;
+    if (state.endlessMode || state.dailyChallengeActive) return false;
+    const validPhase = state.phase === 'PLAYING' || state.phase === 'PAUSED' || state.phase === 'LUNCH_CHOICE' || state.phase === 'NPC_CHAT';
+    if (!validPhase || state.elapsed <= 0.5) return false;
+    const ok = storage.saveRunCheckpoint({
+      levelIdx: state.levelIdx,
+      elapsed: state.elapsed,
+      salary: state.salary,
+      pocketCash: state.pocketCash,
+      catches: state.caughtCount,
+      zone: state.zone,
+      banwei: state.banwei,
+      suspicion: state.suspicion,
+      ultEnergy: state.ultEnergy,
+      lunchDone: !!(state.milestonesDone && state.milestonesDone.m1200),
+      lunchMode: state.lunchMode || null,
+      clockText: state.clockText || '09:00',
+      activeSkinId: state.activeSkinId || 'default'
+    });
+    if (ok && showToast) {
+      state.saveToastTimer = 1.8;
+      state.saveToastText = '进度已自动存档';
+      playRoleVoice('voice_save_ok', 'player', 1.2, { force: true });
+    }
+    return ok;
+  }
+
+  function resumeFromCheckpoint() {
+    const cp = typeof storage.getRunCheckpoint === 'function' ? storage.getRunCheckpoint() : null;
+    if (!cp) {
+      startLevel(state.levelIdx);
+      return false;
+    }
+    startLevel(cp.levelIdx, { preserveCheckpoint: true });
+    const lv = LEVELS[state.levelIdx];
+    state.elapsed = clamp(Number(cp.elapsed) || 0, 0, Math.max(1, lv.duration - 1));
+    state.salary = Math.max(0, Number(cp.salary) || 0);
+    state.pocketCash = Math.max(0, Number(cp.pocketCash) || 0);
+    state.caughtCount = clamp(Math.floor(Number(cp.catches) || 0), 0, 2);
+    state.zone = lv.zonesUnlocked ? clamp(Math.floor(Number(cp.zone) || 0), 0, 3) : 0;
+    state.zoneVisualX = state.zone;
+    state.banwei = clamp(Number(cp.banwei) || 0, 0, 100);
+    state.suspicion = clamp(Number(cp.suspicion) || 0, 0, 100);
+    state.ultEnergy = clamp(Number(cp.ultEnergy) || 0, 0, 100);
+    if (cp.lunchDone && state.milestonesDone) state.milestonesDone.m1200 = true;
+    state.lunchMode = cp.lunchMode || null;
+    state.clockText = cp.clockText || computeClockText(state.elapsed, lv.duration, lv, 0, state.lunchBreakTotal, state.phase, !!(state.milestonesDone && state.milestonesDone.m1200));
+    if (cp.activeSkinId) state.activeSkinId = cp.activeSkinId;
+    showBanner('💾 已接续第' + lv.id + '关进度（' + state.clockText + ' · ¥' + Math.floor(state.salary) + '）', '#10b981', 3.0);
+    return true;
+  }
+
+  function pauseGame(showToast) {
+    if (state.phase === 'PLAYING') {
+      state.phase = 'PAUSED';
+    }
+    state.rawPressing = false;
+    syncSlacking();
+    saveCheckpointNow(showToast !== false);
+    if (typeof storage.flush === 'function') storage.flush();
+    return true;
+  }
+
+  function playWelcomeBackVoiceOnce() {
+    if (state.welcomeVoicePlayed) return false;
+    const hasCp = typeof storage.getRunCheckpoint === 'function' && !!storage.getRunCheckpoint();
+    const isReturn = (typeof storage.isCrossDayReturn === 'function' && storage.isCrossDayReturn())
+      || (storage.get().unlockedLevel || 1) > 1
+      || hasCp;
+    if (!isReturn) return false;
+    state.welcomeVoicePlayed = true;
+    playRoleVoice('voice_welcome_back', 'player', 0.5, { force: true });
+    return true;
+  }
+
+  function startLevel(idx, startOpts) {
+    const opts = startOpts || {};
     state.levelIdx = clamp(idx, 0, LEVELS.length - 1);
     const lv = LEVELS[state.levelIdx];
+    state.checkpointAutoSaveAcc = 0;
+    if (typeof storage.setLastLevelIdx === 'function') {
+      storage.setLastLevelIdx(state.levelIdx);
+    }
+    if (!opts.preserveCheckpoint && typeof storage.clearRunCheckpoint === 'function') {
+      storage.clearRunCheckpoint();
+    }
 
     if (ad) {
       if (typeof ad.resetRunQuota === 'function') ad.resetRunQuota();
@@ -5490,7 +5876,8 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state.universalEggTimer = randRange(5.5, 7.5);
     state.clockText = '09:00';
     state.bossAwayRounds = 0;
-    state.npcBond = { npc_colleague: 0, npc_intern: 0, npc_pantry_gossip: 0, npc_hr_sister: 0, npc_rest_cat: 0, npc_train_steward: 0, npc_print_tech: 0, npc_canteen_auntie: 0, npc_delivery_bro: 0, npc_camp_coach: 0, npc_live_host: 0, npc_wfh_dog: 0, npc_gala_mc: 0 };
+    const savedBonds = typeof storage.getNpcBonds === 'function' ? storage.getNpcBonds() : {};
+    state.npcBond = Object.assign({ npc_colleague: 0, npc_intern: 0, npc_pantry_gossip: 0, npc_hr_sister: 0, npc_rest_cat: 0, npc_train_steward: 0, npc_print_tech: 0, npc_canteen_auntie: 0, npc_delivery_bro: 0, npc_camp_coach: 0, npc_live_host: 0, npc_wfh_dog: 0, npc_gala_mc: 0 }, savedBonds);
     state.npcChatUsed = {};
     state.chatSpeedBoostLeft = 0;
     state.chatSpeedBoostMult = 1.0;
@@ -5709,6 +6096,9 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (state.phase === 'RESULT') return;
     state.lastBankedPocketOnFinish = (won && state.pocketCash >= 1) ? Math.floor(state.pocketCash) : 0;
     if (won && state.pocketCash >= 1) bankPocketCash('18:00 压哨落袋');
+    if (typeof storage.clearRunCheckpoint === 'function') {
+      storage.clearRunCheckpoint();
+    }
 
     const lv = LEVELS[state.levelIdx];
     if (won && lv.id === 10 && !state.endlessMode) {
@@ -6046,6 +6436,9 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     const prev = state.npcBond[npcId] || 0;
     const next = Math.min(3, prev + (delta || 1));
     state.npcBond[npcId] = next;
+    if (typeof storage.setNpcBond === 'function') {
+      storage.setNpcBond(npcId, next);
+    }
     if (prev < 3 && next >= 3) {
       const npc = NPC_PROFILES[npcId];
       if (npc) {
@@ -6250,6 +6643,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     }
     if (audio) audio.play('coin', { playbackRate: 1.2, volume: 0.75 });
     vibrate('medium');
+    saveCheckpointNow(false);
     return true;
   }
 
@@ -6278,6 +6672,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       state.banwei = 0;
       if (state.caughtCount > 0) state.caughtCount -= 1;
       else addRunSalary(20);
+      saveCheckpointNow(false);
       state.lunchAfternoonBonus = CONFIG.lunchAfternoonBonus || 0.12;
       const partnerId = (lv.zoneNpcs && lv.zoneNpcs[1]) || 'npc_colleague';
       addNpcBond(partnerId, 1);
@@ -6572,6 +6967,9 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     if (next > unlockedMax) next = 0;
     if (next < 0) next = unlockedMax;
     state.levelIdx = next;
+    if (typeof storage.setLastLevelIdx === 'function') {
+      storage.setLastLevelIdx(next);
+    }
     return true;
   }
 
@@ -6762,7 +7160,7 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     const who = state.playerName || '打工人';
     const title = state.titleInfo
       ? who + ' 在《' + GAME_META.title + '》斩获 ¥' + Math.floor(state.salary) + '【' + state.titleInfo.title + '】，不服来战！'
-      : who + ' 邀请你挑战《' + GAME_META.title + '》，按住摸鱼松手装忙，不服来战！';
+      : who + ' 邀请你挑战《' + GAME_META.title + '》，按住摸鱼、松手装忙，不服来战！';
     if (typeof storage.trackEvent === 'function') {
       storage.trackEvent('share_click', { hasPoster: !!imageUrl, salary: Math.floor(state.salary) });
     }
@@ -7796,6 +8194,12 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
   function step(dt) {
     const safeDt = clamp(dt, 0.001, 0.05);
     state.totalTime += safeDt;
+    if (state.saveToastTimer > 0) {
+      state.saveToastTimer = Math.max(0, state.saveToastTimer - safeDt);
+    }
+    if (ad && typeof ad.getAdDebugSummary === 'function') {
+      state.adDebugSummary = ad.getAdDebugSummary();
+    }
 
     state.zoneVisualX += (state.zone - state.zoneVisualX) * Math.min(1, safeDt * 7.5);
     if (state.hopAnim > 0) state.hopAnim = Math.max(0, state.hopAnim - safeDt * 3.8);
@@ -7904,6 +8308,11 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
       }
     } else if (state.phase === 'PLAYING') {
       updatePlaying(safeDt);
+      state.checkpointAutoSaveAcc = (state.checkpointAutoSaveAcc || 0) + safeDt;
+      if (state.checkpointAutoSaveAcc >= 5.0) {
+        state.checkpointAutoSaveAcc = 0;
+        saveCheckpointNow(false);
+      }
     } else if (state.phase === 'MENU') {
       state.bossX = 1.5 + Math.sin(state.totalTime * 0.6) * 1.4;
     }
@@ -7915,6 +8324,10 @@ function createGameEngine(storage, wxApi, callbacks, adManager, audioManager) {
     state: state,
     storage: storage,
     startLevel: startLevel,
+    saveCheckpointNow: saveCheckpointNow,
+    resumeFromCheckpoint: resumeFromCheckpoint,
+    pauseGame: pauseGame,
+    playWelcomeBackVoiceOnce: playWelcomeBackVoiceOnce,
     step: step,
     setPressing: setPressing,
     switchZone: switchZone,
@@ -7991,7 +8404,7 @@ module.exports = { createGameEngine, computeTitle };
 'use strict';
 
 const {
-  GAME_META, IAP_CONFIG, ASSET_PATHS, CONFIG, ZONES, LEVELS,
+  GAME_META, IAP_CONFIG, AD_CONFIG, ASSET_PATHS, CONFIG, ZONES, LEVELS,
   BOSS_PROFILES, NPC_PROFILES, SCENE_LAYOUT,
   OPENING_BUFFS, UPGRADES, ULT_SKILLS, SKINS
 } = require('./config');
@@ -8242,6 +8655,7 @@ function createRenderer(canvas, layout, wxApi) {
     'char_boss_back', 'char_boss_front', 'boss_angry', 'malou_slack', 'malou_panic',
     'npc_colleague', 'npc_pantry_gossip', 'npc_rest_cat', 'char_badge_run',
     'prop_codex_badge', 'prop_gift_box', 'prop_ad_video_badge', 'prop_rules_book',
+    'prop_save_badge', 'prop_wechat_ad_ticket',
     'prop_lunch_bento', 'prop_nap_zzz', 'prop_emperor_crown', 'prop_mood_angry_cloud', 'prop_golden_keyboard'
   ];
   let preloadedLevelIdx = -1;
@@ -9057,18 +9471,29 @@ function createRenderer(canvas, layout, wxApi) {
     }
   }
 
+  let _curAdMode = (AD_CONFIG && AD_CONFIG.MODE) || 'REVIEW_FREE';
+  function isReviewFreeMode(state) {
+    const m = (state && state.adMode) || _curAdMode;
+    return m === 'REVIEW_FREE';
+  }
+  function getAdWord(state) {
+    return isReviewFreeMode(state) ? '免费领' : '看视频';
+  }
+
   function drawAdPillButton(id, x, y, w, h, text, bg, border, data, fontSize) {
     fillRoundRect(ctx, x, y, w, h, Math.min(24, h * 0.5), bg || '#d97706', border || '#fef08a', 1.8);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold ' + (fontSize || 14) + 'px sans-serif';
-    const hasBadge = assets.prop_ad_video_badge && assets.prop_ad_video_badge.loaded;
+    const badgeKey = _curAdMode === 'REVIEW_FREE' ? 'prop_wechat_ad_ticket' : 'prop_ad_video_badge';
+    const badgeEntry = (assets[badgeKey] && assets[badgeKey].loaded) ? assets[badgeKey] : assets.prop_ad_video_badge;
+    const hasBadge = badgeEntry && badgeEntry.loaded;
     if (hasBadge) {
       const iconSz = Math.min(24, h - 14);
-      ctx.drawImage(assets.prop_ad_video_badge.img, x + 12, y + (h - iconSz) * 0.5, iconSz, iconSz);
+      ctx.drawImage(badgeEntry.img, x + 12, y + (h - iconSz) * 0.5, iconSz, iconSz);
       drawTextEllipsis(ctx, text, x + 12 + iconSz + (w - 24 - iconSz) * 0.5, y + h * 0.5 + (fontSize || 14) * 0.35, w - 32 - iconSz);
     } else {
-      drawTextEllipsis(ctx, '🎬 ' + text, x + w * 0.5, y + h * 0.5 + (fontSize || 14) * 0.35, w - 16);
+      drawTextEllipsis(ctx, (_curAdMode === 'REVIEW_FREE' ? '🎁 ' : '🎬 ') + text, x + w * 0.5, y + h * 0.5 + (fontSize || 14) * 0.35, w - 16);
     }
     if (id) addHit(id, x, y, w, h, data);
   }
@@ -9803,7 +10228,7 @@ function createRenderer(canvas, layout, wxApi) {
     drawAdPillButton(
       locked ? null : 'lunchAllInAd',
       mx + 16, allY, mw - 32, 76,
-      '看视频：三样午休我全都要！\n回1心+挡枪盾+满大招+¥25',
+      getAdWord(state) + '：三样午休我全都要！\n回1心+挡枪盾+满大招+¥25',
       '#d97706', '#fef08a', null, 15
     );
     ctx.fillStyle = '#fef3c7'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
@@ -9890,11 +10315,11 @@ function createRenderer(canvas, layout, wxApi) {
     }
 
     const titleFont = compact ? 38 : 44;
-    const lineGap = compact ? 42 : 48;
-    const titleY1 = topY + (compact ? 74 : 90);
+    const lineGap = compact ? 40 : 45;
+    const titleY1 = topY + (compact ? 72 : 86);
     const titleY2 = titleY1 + lineGap;
-    draw3DTitleLine('按住摸鱼', W * 0.5, titleY1, titleFont);
-    draw3DTitleLine('松手装忙', W * 0.5, titleY2, titleFont);
+    draw3DTitleLine('打工人', W * 0.5, titleY1, titleFont);
+    draw3DTitleLine('摸鱼大作战', W * 0.5, titleY2, compact ? 31 : 36);
 
     // 标题两侧呼吸闪耀暖金星芒
     const titleSparkles = [
@@ -9922,21 +10347,24 @@ function createRenderer(canvas, layout, wxApi) {
     });
 
     // 3. 预先计算底部悬浮交互区坐标，保证主角下摆自然贴合在选关胶囊后方
-    const bottomPad = Math.max(12, layout.safeBottom);
-    const navH = compact ? 60 : 68;
+    const cp = typeof storage.getRunCheckpoint === 'function' ? storage.getRunCheckpoint() : null;
+    const bottomPad = Math.max(16, layout.safeBottom + 6);
+    const navH = compact ? 58 : 66;
     const navY = H - bottomPad - navH;
     const buffH = 28;
-    const buffY = navY - buffH - (compact ? 8 : 12);
-    const startH = compact ? 58 : 64;
-    const startY = buffY - startH - (compact ? 10 : 12);
+    const buffY = navY - buffH - (compact ? 8 : 10);
+    const startH = compact ? 56 : 62;
+    const startY = buffY - startH - (compact ? 8 : 10);
     const selH = 34;
-    const selY = startY - selH - (compact ? 10 : 12);
+    const selY = startY - selH - (compact ? 8 : 10);
+    const resumeBarH = cp ? 30 : 0;
+    const resumeBarY = selY - (cp ? (resumeBarH + 8) : 0);
 
     const titleBottom = titleY2 + 16;
-    const availH = Math.max(118, selY - titleBottom);
-    const heroSize = Math.max(152, Math.min(242, availH * 1.12));
+    const availH = Math.max(104, (cp ? resumeBarY : selY) - titleBottom);
+    const heroSize = Math.max(138, Math.min(232, availH * 1.12));
     const floatY = Math.sin(state.totalTime * 2.2) * 4;
-    const heroBottomY = selY + 14 + floatY;
+    const heroBottomY = (cp ? resumeBarY : selY) + 12 + floatY;
 
     const skinMeta = getSkinMeta(state.activeSkinId);
     const lobbySprite = assets[skinMeta.lobbyKey] || assets.char_malou_lobby || assets.char_malou_slack;
@@ -9960,6 +10388,24 @@ function createRenderer(canvas, layout, wxApi) {
     ctx.textAlign = 'center'; ctx.fillStyle = '#fef9c3'; ctx.font = 'bold 10.5px sans-serif';
     ctx.fillText('👔 换装试穿', skinPillX + skinPillW * 0.5, skinPillY + 17);
     addHit('openWardrobe', skinPillX - 4, skinPillY - 4, skinPillW + 8, 34);
+
+    // 3.8 欢迎回来断点提示横幅（有局内断点时展示）
+    if (cp) {
+      const rx = 24;
+      const rw = W - 48;
+      fillRoundRect(ctx, rx, resumeBarY, rw, resumeBarH, 15, 'rgba(15, 23, 42, 0.90)', '#facc15', 1.4);
+      if (assets.prop_save_badge && assets.prop_save_badge.loaded) {
+        ctx.drawImage(assets.prop_save_badge.img, rx + 10, resumeBarY + 5, 20, 20);
+      }
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 11.5px sans-serif';
+      drawTextEllipsis(
+        ctx,
+        '欢迎回来 · 上次停在第' + (cp.levelIdx + 1) + '关 ' + (cp.clockText || '12:00') + ' · ¥' + Math.floor(cp.salary || 0),
+        W * 0.5 + 8, resumeBarY + 19, rw - 44
+      );
+    }
 
     // 4. 选关胶囊（◀ 第X关 ▶，点击中间打开选关弹窗）
     const selX = 30;
@@ -9993,9 +10439,10 @@ function createRenderer(canvas, layout, wxApi) {
     }
     addHit('openLevels', selX + 40, selY, selW - 80, selH);
 
-    // 5. 立体翡翠绿【开始上班】主按钮
-    const startX = 40;
-    const startW = W - 80;
+    // 5. 立体翡翠绿主按钮（有断点时拆为【继续上次进度】+【重开】双按钮）
+    const startX = cp ? 22 : 40;
+    const restartW = cp ? 66 : 0;
+    const startW = cp ? (W - 44 - restartW - 8) : (W - 80);
     fillRoundRect(ctx, startX, startY + 5, startW, startH, 18, 'rgba(0, 0, 0, 0.38)');
     fillRoundRect(ctx, startX, startY + 4, startW, startH, 18, '#047857');
     const btnGrad = ctx.createLinearGradient(0, startY, 0, startY + startH);
@@ -10010,16 +10457,35 @@ function createRenderer(canvas, layout, wxApi) {
     ctx.fill();
     ctx.restore();
 
+    const mainBtnCx = startX + startW * 0.5;
     ctx.textAlign = 'center';
-    ctx.font = '900 23px sans-serif';
+    ctx.font = '900 ' + (cp ? 20 : 23) + 'px sans-serif';
+    const mainLabel = cp
+      ? '继续上次进度'
+      : ((save.unlockedLevel >= 2 || state.levelIdx > 0) ? ('继续上班 · 第' + lv.id + '关') : '开始上班');
+    const subLabel = cp
+      ? ('接着第' + (cp.levelIdx + 1) + '关 ' + (cp.clockText || '12:00') + ' · ¥' + Math.floor(cp.salary || 0) + ' 开摸')
+      : ('目标 ¥' + lv.target + ' · 约' + lv.duration + '秒');
     ctx.fillStyle = 'rgba(6, 78, 59, 0.55)';
-    ctx.fillText('开始上班', W * 0.5, startY + (compact ? 29 : 31) + 1.5);
+    ctx.fillText(mainLabel, mainBtnCx, startY + (compact ? 29 : 31) + 1.5);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText('开始上班', W * 0.5, startY + (compact ? 29 : 31));
+    ctx.fillText(mainLabel, mainBtnCx, startY + (compact ? 29 : 31));
     ctx.fillStyle = '#D1FAE5';
-    ctx.font = 'bold 12px sans-serif';
-    ctx.fillText('目标 ¥' + lv.target + ' · 约' + lv.duration + '秒', W * 0.5, startY + (compact ? 48 : 51));
-    addHit('startGame', startX, startY, startW, startH);
+    ctx.font = 'bold 11.5px sans-serif';
+    drawTextEllipsis(ctx, subLabel, mainBtnCx, startY + (compact ? 48 : 51), startW - 18);
+    addHit(cp ? 'resumeCheckpoint' : 'startGame', startX, startY, startW, startH);
+
+    if (cp) {
+      const rx = startX + startW + 8;
+      fillRoundRect(ctx, rx, startY + 4, restartW, startH, 16, '#0f172a');
+      fillRoundRect(ctx, rx, startY, restartW, startH, 16, '#1e293b', 'rgba(148, 163, 184, 0.45)', 1.3);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 16px sans-serif';
+      ctx.fillText('🔄', rx + restartW * 0.5, startY + 26);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('重开', rx + restartW * 0.5, startY + 46);
+      addHit('startGame', rx, startY, restartW, startH);
+    }
 
     // 6. 折叠式开局免费增益 + 无尽狂飙双轻胶囊
     const selectedBuff = state.pendingOpeningBuff
@@ -10043,7 +10509,7 @@ function createRenderer(canvas, layout, wxApi) {
     ctx.font = 'bold 11px sans-serif';
     drawTextEllipsis(
       ctx,
-      selectedBuff ? ('✅ ' + selectedBuff.name) : '🎬 开局免费增益',
+      selectedBuff ? ('✅ ' + selectedBuff.name) : (isReviewFreeMode(state) ? '🎁 开局免费增益' : '🎬 开局免费增益'),
       leftX + leftW * 0.5, buffY + 18, leftW - 12
     );
     addHit('openBuffModal', leftX, buffY, leftW, buffH);
@@ -10110,9 +10576,9 @@ function createRenderer(canvas, layout, wxApi) {
 
     // 底部合规定位与健康游戏忠告小字
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
-    ctx.font = '9px sans-serif';
-    ctx.fillText('虚拟工资积分不可提现 · 抵制不良游戏，适度游戏益脑', W * 0.5, H - 3);
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.78)';
+    ctx.font = '9.5px sans-serif';
+    ctx.fillText('《' + GAME_META.title + '》v' + GAME_META.version + ' · 进度自动本地存档', W * 0.5, H - 3);
   }
 
   // ==================== 开局免费增益三选一弹窗（支持大厅设置 & 开局前移拦截） ====================
@@ -10133,7 +10599,8 @@ function createRenderer(canvas, layout, wxApi) {
     ctx.fillText('🎁 开局免费增益', W * 0.5, my + 32);
     ctx.fillStyle = '#94a3b8';
     ctx.font = '11px sans-serif';
-    ctx.fillText(isPreRun ? '自愿看视频带 1 项强力装备进场（或直接开玩）' : '看激励视频三选一，下局免费生效', W * 0.5, my + 53);
+    const adWord = getAdWord(state);
+    ctx.fillText(isPreRun ? ('自愿' + adWord + '带 1 项强力装备进场（或直接开玩）') : (adWord + '三选一，下局免费生效'), W * 0.5, my + 53);
 
     OPENING_BUFFS.forEach(function (b, i) {
       const cy = my + 68 + i * 76;
@@ -10199,7 +10666,7 @@ function createRenderer(canvas, layout, wxApi) {
     drawAdPillButton(
       locked ? null : 'acceptComboSaveAd',
       mx + 22, my + 132, mw - 44, 58,
-      locked ? '⏳ 防误触锁定 0.7s…' : ('看视频保住 ×' + tier + ' 倍率续冲'),
+      locked ? '⏳ 防误触锁定 0.7s…' : (getAdWord(state) + '保住 ×' + tier + ' 倍率续冲'),
       locked ? '#334155' : '#d97706',
       locked ? '#64748b' : '#fef08a',
       null, 15
@@ -10395,7 +10862,7 @@ function createRenderer(canvas, layout, wxApi) {
 
     drawButton(
       'reviveAd', mx + 22, my + 152, mw - 44, 54,
-      locked ? '⏳ 按钮就绪中…' : '🎬 看视频急救：回满 3 颗心',
+      locked ? '⏳ 按钮就绪中…' : ((isReviewFreeMode(state) ? '🎁 免费领急救：' : '🎬 看视频急救：') + '回满 3 颗心'),
       locked ? '#334155' : '#10b981', locked ? '#64748b' : '#86efac', null, 15
     );
     drawButton(
@@ -10466,16 +10933,17 @@ function createRenderer(canvas, layout, wxApi) {
     const isCaughtFail = !state.won && !state.failedByStarGate;
     if (!state.endlessMode && !state.doubleSalaryUsed && (state.stars < 3 || isCloseFail || isCaughtFail)) {
       let hookText = '';
+      const adWord = getAdWord(state);
       if (isCaughtFail) {
-        hookText = '🔥 被抓 3 次未过关！看视频保住并双倍入账 ¥' + dblSal + ' 金币（不改判过关）';
+        hookText = '🔥 被抓 3 次未过关！' + adWord + '保住并双倍入账 ¥' + dblSal + ' 金币（不改判过关）';
       } else if (isCloseFail) {
-        hookText = '🔥 仅差 ¥' + closeFailGap + ' 过关！看视频补齐直接解锁下一关！';
+        hookText = '🔥 仅差 ¥' + closeFailGap + ' 过关！' + adWord + '补齐直接解锁下一关！';
       } else if (curSal < starTargets[1]) {
         const gap2 = starTargets[1] - curSal;
-        hookText = '🔥 差 ¥' + gap2 + ' 达 2★！看视频翻倍至 ¥' + dblSal + ' 直升 ' + Math.max(2, dblStars) + '★！';
+        hookText = '🔥 差 ¥' + gap2 + ' 达 2★！' + adWord + '翻倍至 ¥' + dblSal + ' 直升 ' + Math.max(2, dblStars) + '★！';
       } else {
         const gap3 = Math.max(1, starTargets[2] - curSal);
-        hookText = '🔥 仅差 ¥' + gap3 + ' 满星！看视频翻倍至 ¥' + dblSal + ' 直升 3★！';
+        hookText = '🔥 仅差 ¥' + gap3 + ' 满星！' + adWord + '翻倍至 ¥' + dblSal + ' 直升 3★！';
       }
       fillRoundRect(ctx, m.mx + 14, boxY, m.mw - 28, 22, 11, 'rgba(153,27,27,0.88)', '#fca5a5', 1.1);
       ctx.fillStyle = '#fef08a'; ctx.font = 'bold 10px sans-serif';
@@ -10587,7 +11055,7 @@ function createRenderer(canvas, layout, wxApi) {
       drawTextEllipsis(ctx, trialCandidate.ico + ' ' + trialCandidate.name + '（试穿局带限定水印）', m.mx + 32, skinBarY + 25, m.mw - 158);
       fillRoundRect(ctx, m.mx + m.mw - 116, skinBarY + 7, 86, 28, 14, '#d97706', '#fef08a', 1.2);
       ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 11px sans-serif';
-      ctx.fillText('🎬 免费试穿', m.mx + m.mw - 73, skinBarY + 25);
+      ctx.fillText(isReviewFreeMode(state) ? '🎁 免费试穿' : '🎬 免费试穿', m.mx + m.mw - 73, skinBarY + 25);
       addHit('trySkinFromResult', m.mx + 22, skinBarY, m.mw - 44, 42, trialCandidate.id);
     }
     boxY += card1H + 6;
@@ -10658,18 +11126,19 @@ function createRenderer(canvas, layout, wxApi) {
 
     // 三态智能金色广告主按钮（3★ 绝不出现「直升 3★」，被抓 3 次失败绝不改判过关）
     let adBtnText = '';
+    const adBtnAct = getAdWord(state);
     if (state.doubleSalaryUsed) {
       adBtnText = '✅ 已领取翻倍奖励';
     } else if (isCaughtFail) {
-      adBtnText = '看视频保住并双倍入账 ¥' + dblSal + ' 金币（不改判过关）';
+      adBtnText = adBtnAct + '保住并双倍入账 ¥' + dblSal + ' 金币（不改判过关）';
     } else if (isCloseFail) {
-      adBtnText = '看视频补齐 ¥' + closeFailGap + '，直接过关！';
+      adBtnText = adBtnAct + '补齐 ¥' + closeFailGap + '，直接过关！';
     } else if (state.stars >= 3) {
-      adBtnText = '看视频金币翻倍 +¥' + curSal + '（冲榜）';
+      adBtnText = adBtnAct + '金币翻倍 +¥' + curSal + '（冲榜）';
     } else if (dblStars > state.stars) {
-      adBtnText = '看视频 ¥' + curSal + '→¥' + dblSal + '，直升 ' + dblStars + '★！';
+      adBtnText = adBtnAct + ' ¥' + curSal + '→¥' + dblSal + '，直升 ' + dblStars + '★！';
     } else {
-      adBtnText = '看视频 ¥' + curSal + '→¥' + dblSal + '，冲刺高星！';
+      adBtnText = adBtnAct + ' ¥' + curSal + '→¥' + dblSal + '，冲刺高星！';
     }
 
     if (state.doubleSalaryUsed) {
@@ -10932,7 +11401,7 @@ function createRenderer(canvas, layout, wxApi) {
       if (checkin.canClaim) {
         const canDbl = typeof storage.canUseDailyAd !== 'function' || storage.canUseDailyAd('checkinDouble');
         if (canDbl) {
-          drawAdPillButton('claimCheckinDoubleAd', m.mx + 20, ctaY + 52, m.mw - 40, 46, '看视频双倍领取今日福利', '#d97706', '#fef08a', null, 14);
+          drawAdPillButton('claimCheckinDoubleAd', m.mx + 20, ctaY + 52, m.mw - 40, 46, getAdWord(state) + '双倍领取今日福利', '#d97706', '#fef08a', null, 14);
         }
       }
     } else {
@@ -10950,7 +11419,7 @@ function createRenderer(canvas, layout, wxApi) {
 
         drawButton('startDailyChallenge', m.mx + 20, bodyY + 186, m.mw - 40, 48, '🚀 立即接受今日挑战！', '#dc2626', '#fef08a', null, 15);
         if (typeof storage.canUseDailyAd !== 'function' || storage.canUseDailyAd('challengeAd')) {
-          drawAdPillButton('retryChallengeAd', m.mx + 20, bodyY + 244, m.mw - 40, 46, '看视频再战今日挑战（不扣次数）', '#d97706', '#fef08a', null, 13.5);
+          drawAdPillButton('retryChallengeAd', m.mx + 20, bodyY + 244, m.mw - 40, 46, getAdWord(state) + '再战今日挑战（不扣次数）', '#d97706', '#fef08a', null, 13.5);
         }
       }
     }
@@ -11230,23 +11699,26 @@ function createRenderer(canvas, layout, wxApi) {
     drawButton('toMenu', m.mx + 26, m.my + 236, m.mw - 52, 46, '🏠 返回大厅', '#334155');
   }
 
-  function drawDebugStatsModal(storage, W, H) {
+  function drawDebugStatsModal(state, storage, W, H) {
     const s = storage.getAnalyticsSummary();
-    const m = drawModalFrame(W, H, '📊 本地指标统计面板（调试）', '连续点击大厅版本号 5 次开启');
+    const save = storage.get();
+    const cp = typeof storage.getRunCheckpoint === 'function' ? storage.getRunCheckpoint() : null;
+    const adInfo = state.adDebugSummary || { mode: AD_CONFIG.MODE || 'REVIEW_FREE', defaultRewardReady: false };
+    const m = drawModalFrame(W, H, '📊 本地指标与存档面板（调试）', '连续点击大厅版本号 5 次开启');
     const lines = [
-      '首次访问日期：' + s.firstVisitDate,
-      '活跃天数 / 次日留存：' + s.activeDays + ' 天（' + (s.retainedNextDay ? '是' : '否') + '）',
-      '开局 / 完局 / 通关：' + s.runStartCount + ' / ' + s.runEndCount + ' / ' + s.runWinCount,
-      '完成率 / 通关率：' + Math.round(s.completionRate * 100) + '% / ' + Math.round(s.winRate * 100) + '%',
-      '平均单局时长：' + s.avgRunDurationSec + ' 秒',
-      '广告点击 / 完播：' + s.totalAdClicks + ' / ' + s.totalAdCompletes + '（人均 ' + s.avgAdsPerRun + ' 次）',
-      '分享点击 / 分享率：' + s.shareClickCount + ' 次（' + Math.round(s.shareRate * 100) + '%）'
+      'SCHEMA_VERSION: ' + (save.schemaVersion || 3) + ' | lastPlayedDate: ' + (save.lastPlayedDate || '-'),
+      'unlockedLevel: ' + (save.unlockedLevel || 1) + ' | lastLevelIdx: ' + (save.lastLevelIdx || 0) + ' (第' + ((save.lastLevelIdx || 0) + 1) + '关)',
+      'checkpoint: ' + (cp ? ('第' + (cp.levelIdx + 1) + '关 ' + (cp.clockText || '') + ' ¥' + Math.floor(cp.salary || 0)) : '无断点'),
+      'AD_MODE: ' + adInfo.mode + '（主ID: ' + (adInfo.defaultRewardReady ? '已配' : '未配') + '）',
+      '开局/完局/通关: ' + s.runStartCount + '/' + s.runEndCount + '/' + s.runWinCount + ' · 次日留存: ' + (s.retainedNextDay ? '是' : '否'),
+      '完成率/通关率: ' + Math.round(s.completionRate * 100) + '% / ' + Math.round(s.winRate * 100) + '% · 均时 ' + s.avgRunDurationSec + 's',
+      '广告点击/完播: ' + s.totalAdClicks + ' / ' + s.totalAdCompletes + '（人均 ' + s.avgAdsPerRun + ' 次）'
     ];
     lines.forEach(function (line, i) {
-      const y = m.my + 86 + i * 44;
+      const y = m.my + 82 + i * 44;
       fillRoundRect(ctx, m.mx + 16, y, m.mw - 32, 36, 10, 'rgba(30,41,59,0.88)', 'rgba(255,255,255,0.12)', 1);
-      ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 12px sans-serif';
-      drawTextEllipsis(ctx, line, m.mx + 28, y + 22, m.mw - 56);
+      ctx.textAlign = 'left'; ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 11.5px sans-serif';
+      drawTextEllipsis(ctx, line, m.mx + 26, y + 22, m.mw - 52);
     });
     drawButton('closeDebugStats', m.mx + 16, m.my + m.mh - 54, m.mw - 32, 42, '关闭面板', '#334155');
   }
@@ -11278,29 +11750,41 @@ function createRenderer(canvas, layout, wxApi) {
 
     const mw = W - 40;
     const mx = 20;
-    const my = H * 0.28;
-    fillRoundRect(ctx, mx, my, mw, 250, 22, '#0f172a', '#fbbf24', 2.5);
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#fde68a'; ctx.font = 'bold 17px sans-serif';
-    ctx.fillText('🎬 ' + (mockAd.hint || '精彩推荐播放中，即将发放奖励'), W * 0.5, my + 48);
-
-    ctx.fillStyle = '#ffffff'; ctx.font = 'bold 15px sans-serif';
-    drawTextEllipsis(ctx, mockAd.title || '激励视频奖励', W * 0.5, my + 84, mw - 36);
+    const my = H * 0.27;
+    fillRoundRect(ctx, mx, my, mw, 266, 22, '#0f172a', '#fbbf24', 2.5);
 
     const sec = Math.max(1, Math.ceil(mockAd.remainSec || 0));
-    ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 34px sans-serif';
-    ctx.fillText(sec + 's', W * 0.5, my + 134);
+    if (mockAd.isReviewFree) {
+      if (assets.prop_wechat_ad_ticket && assets.prop_wechat_ad_ticket.loaded) {
+        ctx.drawImage(assets.prop_wechat_ad_ticket.img, W * 0.5 - 24, my + 20, 48, 48);
+      }
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 17px sans-serif';
+      ctx.fillText('职场福利派发中… (' + sec + 's)', W * 0.5, my + 90);
+      ctx.fillStyle = '#94a3b8'; ctx.font = '11.5px sans-serif';
+      ctx.fillText(mockAd.subHint || '正在为您派发打工人专属福利，即将生效', W * 0.5, my + 114);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 14.5px sans-serif';
+      drawTextEllipsis(ctx, mockAd.title || '职场福利派发', W * 0.5, my + 142, mw - 36);
+    } else {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde68a'; ctx.font = 'bold 17px sans-serif';
+      ctx.fillText(mockAd.hint || '🎬 精彩推荐播放中…', W * 0.5, my + 48);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 15px sans-serif';
+      drawTextEllipsis(ctx, mockAd.title || '激励视频奖励', W * 0.5, my + 84, mw - 36);
+      ctx.fillStyle = '#4dff9e'; ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(sec + 's', W * 0.5, my + 134);
+    }
 
-    const pct = Math.max(0, Math.min(1, 1 - (mockAd.remainSec || 0) / Math.max(0.1, mockAd.totalSec || 3)));
-    fillRoundRect(ctx, mx + 28, my + 154, mw - 56, 12, 6, 'rgba(255,255,255,0.14)');
-    fillRoundRect(ctx, mx + 28, my + 154, Math.max(6, (mw - 56) * pct), 12, 6, '#10b981');
+    const pct = Math.max(0, Math.min(1, 1 - (mockAd.remainSec || 0) / Math.max(0.1, mockAd.totalSec || 2)));
+    fillRoundRect(ctx, mx + 28, my + 164, mw - 56, 12, 6, 'rgba(255,255,255,0.14)');
+    fillRoundRect(ctx, mx + 28, my + 164, Math.max(6, (mw - 56) * pct), 12, 6, mockAd.isReviewFree ? '#f59e0b' : '#10b981');
 
-    drawButton('cancelMockAd', mx + 36, my + 186, mw - 72, 42, '提前关闭', '#334155', '#64748b', null, 13);
+    drawButton('cancelMockAd', mx + 36, my + 196, mw - 72, 42, '取消', '#334155', '#64748b', null, 13);
   }
 
   function render(state, storage) {
     hitRects = [];
+    _curAdMode = (state && state.adMode) || (AD_CONFIG && AD_CONFIG.MODE) || 'REVIEW_FREE';
     preloadLevelAssets(state.levelIdx || 0);
     const W = layout.width;
     const H = layout.height;
@@ -11374,7 +11858,7 @@ function createRenderer(canvas, layout, wxApi) {
     } else if (state.phase === 'PAUSED') {
       drawPauseModal(W, H);
     } else if (state.phase === 'DEBUG_STATS') {
-      drawDebugStatsModal(storage, W, H);
+      drawDebugStatsModal(state, storage, W, H);
     } else if (state.phase === 'SHOP') {
       drawShopFallbackModal(storage, W, H);
     }
@@ -11448,6 +11932,24 @@ function createRenderer(canvas, layout, wxApi) {
       ctx.restore();
     }
 
+    // V12 右上角自动存档提示条
+    if (state.saveToastTimer > 0) {
+      const alpha = Math.min(1, state.saveToastTimer * 2.2);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const stW = 148;
+      const stX = W - stW - 14;
+      const stY = Math.max(layout.safeTop + 44, layout.capsuleBottom + 8);
+      fillRoundRect(ctx, stX, stY, stW, 28, 14, 'rgba(15, 23, 42, 0.92)', '#10b981', 1.4);
+      if (assets.prop_save_badge && assets.prop_save_badge.loaded) {
+        ctx.drawImage(assets.prop_save_badge.img, stX + 8, stY + 5, 18, 18);
+      }
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#a7f3d0'; ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(state.saveToastText || '进度已自动存档', stX + 30, stY + 18);
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -11460,7 +11962,7 @@ module.exports = { createRenderer };
   './game.js': function (module, exports, require) {
 'use strict';
 
-// 《按住摸鱼松手装忙》微信小游戏入口
+// 《打工人摸鱼大作战》微信小游戏入口
 // 纯 Canvas 2D + 微信原生小游戏接口实现，零网页依赖
 const { GAME_META, CONFIG } = require('./src/config');
 const { createStorage } = require('./src/storage');
@@ -11507,10 +12009,11 @@ function bootMiniGame(wxApi, rafFn) {
     ctx.scale(dpr, dpr);
   }
 
-  // 3. 初始化本地存档、广告管理器、音效管理器、游戏核心状态机、纯 Canvas 渲染器
+  // 3. 初始化本地存档、音效管理器、广告管理器、游戏核心状态机、纯 Canvas 渲染器
   const storage = createStorage(api);
-  const adManager = createAdManager(api, storage);
   const audioManager = createAudioManager(api);
+  const adManager = createAdManager(api, storage, { audio: audioManager });
+  if (typeof adManager.preloadAds === 'function') adManager.preloadAds();
   const engine = createGameEngine(storage, api, { audio: audioManager }, adManager);
   const renderer = createRenderer(canvas, layout, api);
 
@@ -11529,7 +12032,7 @@ function bootMiniGame(wxApi, rafFn) {
         return {
           title: s.titleInfo
             ? who + ' 在《' + GAME_META.title + '》赚到 ¥' + Math.floor(s.salary) + '（' + s.titleInfo.title + '），不服来战！'
-            : who + ' 邀请你挑战《' + GAME_META.title + '》，按住摸鱼松手装忙，不服来战！'
+            : who + ' 邀请你挑战《' + GAME_META.title + '》，按住摸鱼、松手装忙，不服来战！'
         };
       });
     }
@@ -11616,6 +12119,7 @@ function bootMiniGame(wxApi, rafFn) {
   function handleButtonHit(hit) {
     const s = engine.state;
     if (hit.id === 'cancelMockAd') { adManager.cancelMock(); return true; }
+    if (hit.id === 'resumeCheckpoint') { return engine.resumeFromCheckpoint(); }
     if (hit.id === 'startGame') { engine.openPreRunBuffOrStart(s.levelIdx); return true; }
     if (hit.id === 'startGameDirect') { engine.startLevel(s.levelIdx); return true; }
     if (hit.id === 'openRulesModal') { s.returnPhase = s.phase; s.phase = 'RULES'; return true; }
@@ -11674,7 +12178,7 @@ function bootMiniGame(wxApi, rafFn) {
     if (hit.id === 'equipSkin') { engine.equipSkin(hit.data); return true; }
     if (hit.id === 'toggleWardrobePose') { return engine.toggleWardrobePose(); }
     if (hit.id === 'selectTitle') { engine.selectTitle(hit.data); return true; }
-    if (hit.id === 'pause') { s.phase = 'PAUSED'; holdingAction = false; engine.setPressing(false); return true; }
+    if (hit.id === 'pause') { holdingAction = false; engine.pauseGame(true); return true; }
     if (hit.id === 'resume') { s.phase = 'PLAYING'; return true; }
     if (hit.id === 'restart') { engine.startLevel(s.levelIdx); return true; }
     if (hit.id === 'nextLevel') {
@@ -11686,6 +12190,7 @@ function bootMiniGame(wxApi, rafFn) {
       adManager.hideBanner();
       s.phase = 'MENU';
       if (typeof engine.syncSkinFromStorage === 'function') engine.syncSkinFromStorage();
+      if (typeof storage.flush === 'function') storage.flush();
       holdingAction = false;
       engine.setPressing(false);
       return true;
@@ -11719,12 +12224,16 @@ function bootMiniGame(wxApi, rafFn) {
     const y = touch.clientY;
     const hit = renderer.hitTest(x, y);
 
-    // 模拟广告遮罩播放期间锁定游戏操作
-    if (adManager.getMockState()) {
-      if (hit && hit.id === 'cancelMockAd') {
+    // 福利/广告遮罩或真广告播放期间锁定游戏操作
+    if (typeof adManager.isBusy === 'function' ? adManager.isBusy() : !!adManager.getMockState()) {
+      if (adManager.getMockState() && hit && hit.id === 'cancelMockAd') {
         adManager.cancelMock();
       }
       return;
+    }
+
+    if (engine.state.phase === 'MENU' && typeof engine.playWelcomeBackVoiceOnce === 'function') {
+      engine.playWelcomeBackVoiceOnce();
     }
 
     if (engine.state.phase === 'CATCH_FREEZE') {
@@ -11808,9 +12317,11 @@ function bootMiniGame(wxApi, rafFn) {
     });
   }
 
-  // 切后台自动暂停，保护玩家不被白白抓包；切回与音频中断恢复自动续播 BGM
+  // 切后台自动存盘与暂停，保护玩家不被白白抓包；切回与音频中断恢复自动续播 BGM
   if (typeof api.onHide === 'function') {
     api.onHide(function () {
+      if (typeof engine.saveCheckpointNow === 'function') engine.saveCheckpointNow(false);
+      if (typeof storage.flush === 'function') storage.flush();
       audioManager.stopBgm(false);
       if (engine.state.phase === 'PLAYING') {
         engine.state.phase = 'PAUSED';
@@ -11843,7 +12354,9 @@ function bootMiniGame(wxApi, rafFn) {
 
     adManager.step(dt);
     engine.state.mockAd = adManager.getMockState();
-    const adActive = !!(engine.state.mockAd && engine.state.mockAd.active);
+    const adActive = typeof adManager.isBusy === 'function'
+      ? adManager.isBusy()
+      : !!(engine.state.mockAd && engine.state.mockAd.active);
     if (!adActive) {
       engine.step(dt);
     }
